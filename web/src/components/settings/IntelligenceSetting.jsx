@@ -404,26 +404,23 @@ const IntelligenceSetting = () => {
       title: '虚拟标签',
       dataIndex: 'tag',
       render: (v, row) => (
-        <Space size='tight'>
-          <Tag color='blue'>{v}</Tag>
-          <Button
-            size='small'
-            theme='borderless'
-            type='tertiary'
-            icon={<Pencil size={13} />}
-            style={{ padding: '0 4px', height: 22 }}
-            onClick={() => {
-              setTagEditForm({
-                isAdd: false,
-                oldTag: v,
-                tag: v,
-                metric: row.metric || 'intelligence',
-                creator: row.creator || '',
-              });
-              setTagEditOpen(true);
-            }}
-          />
-        </Space>
+        <Tag
+          color='blue'
+          style={{ cursor: 'pointer' }}
+          suffixIcon={<Pencil size={12} style={{ opacity: 0.75 }} />}
+          onClick={() => {
+            setTagEditForm({
+              isAdd: false,
+              oldTag: v,
+              tag: v,
+              metric: row.metric || 'intelligence',
+              creator: row.creator || '',
+            });
+            setTagEditOpen(true);
+          }}
+        >
+          {v}
+        </Tag>
       ),
     },
     {
@@ -615,14 +612,7 @@ const IntelligenceSetting = () => {
 
         <Divider margin='16px' />
 
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            marginBottom: 10,
-          }}
-        >
+        <Space size='medium' align='center' style={{ marginBottom: 10 }}>
           <Title heading={6} style={{ margin: 0 }}>
             当前标签
           </Title>
@@ -643,7 +633,7 @@ const IntelligenceSetting = () => {
           >
             添加标签
           </Button>
-        </div>
+        </Space>
         <Table
           size='small'
           pagination={false}

@@ -295,7 +295,10 @@ function renderModelName(record, copyText, t) {
                 <Space vertical align={'start'}>
                   <div className='flex items-center'>
                     <Typography.Text strong style={{ marginRight: 8 }}>
-                      {t('请求并计费模型')}:
+                      {other?.intelligence_tag
+                        ? '智能路由标签'
+                        : t('请求并计费模型')}
+                      :
                     </Typography.Text>
                     {renderModelTag(record.model_name, {
                       prefixIcon: intelPrefixIcon,
@@ -306,7 +309,10 @@ function renderModelName(record, copyText, t) {
                   </div>
                   <div className='flex items-center'>
                     <Typography.Text strong style={{ marginRight: 8 }}>
-                      {t('实际模型')}:
+                      {other?.intelligence_tag
+                        ? '实际并计费模型'
+                        : t('实际模型')}
+                      :
                     </Typography.Text>
                     {renderModelTag(other.upstream_model_name, {
                       onClick: (event) => {

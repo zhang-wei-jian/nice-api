@@ -134,3 +134,43 @@ For request structs that are parsed from client JSON and then re-marshaled to up
 ### Rule 7: Billing Expression System — Read `pkg/billingexpr/expr.md`
 
 When working on tiered/dynamic billing (expression-based pricing), you MUST read `pkg/billingexpr/expr.md` first. It documents the design philosophy, expression language (variables, functions, examples), full system architecture (editor → storage → pre-consume → settlement → log display), token normalization rules (`p`/`c` auto-exclusion), quota conversion, and expression versioning. All code changes to the billing expression system must follow the patterns described in that document.
+
+---
+
+## Custom Feature Notes (`feat/smart-routing` — 智能路由)
+
+### 1. Git Strategy & Backward-Compatibility Red Line
+- **Baseline Tag**: `v0.13.2-orig` (commit `d612e944` on `main`) is the unmodified upstream `v0.13.2` baseline. Keep `main` clean until features are merged.
+- **Feature Branch**: `feat/smart-routing`.
+- **Zero Original Table Modification**: Never alter original tables (`channels`, `abilities`, `users`, `tokens`, `logs`).
+  - All benchmark scores live in a standalone table `model_intelligences` (`model/model_intelligence.go`).
+  - All config keys live in `options` under `intelligence_setting.*` (`setting/intelligence_setting/config.go`).
+  - Rolling back to `v0.13.2-orig` or turning off `intelligence_setting.enabled` 100% restores original behavior with zero DB migration/rollback needed.
+
+### 2. File Map
+- **Backend**
+  - `setting/intelligence_setting/config.go`: `IntelligenceSetting`, `TagRule` (`tag`, `metric`, `creator`), defaults (`livebench` no-key source, `latest`/`smart`/`smart-code`/`smart-agent`).
+  - `model/model_intelligence.go` & `model/main.go`: `ModelIntelligence` GORM model and auto-migration.
+  - `model/option.go`: calls `intelligence_setting.NotifyUpdated()` when `intelligence_setting.*` options change.
+  - `service/intelligence_sync.go`: LiveBench auto-discovery (parses `static/js/main.*.js` for latest `YYYYMMDD` and fetches `data/<date>/table.csv`), optional Artificial Analysis API (`x-api-key`), in-memory cache, candidate resolution, and background ticker.
+  - `controller/intelligence.go` & `router/api-router.go`: `/api/intelligence/{status,settings,sync,models,models/:id}` under `middleware.AdminAuth()` (admins can manage settings without needing `RootAuth()` `/api/option/`).
+  - `controller/model.go` (`ListModels`, `EnabledListModels`) & `controller/user.go` (`GetUserModels`): append resolvable virtual tags to `/v1/models`, `/api/channel/models_enabled`, and `/api/user/models` (Playground).
+  - `constant/context_key.go`, `middleware/distributor.go`, `controller/relay.go`: when `intelligence_setting.enabled` is true and request model matches a configured tag, replace `modelRequest.Model` with top candidate, store `ContextKeyIntelligenceTag` & `ContextKeyIntelligenceCandidates`, and fall back to next candidate on retry exhaustion.
+  - `model/log.go` (`RecordConsumeLog`): preserves real-model billing, writes `ModelName = intelTag`, and sets `other.is_model_mapped = true`, `other.upstream_model_name`, and `other.intelligence_tag`.
+  - `main.go`: starts `service.StartIntelligenceSyncTask()`.
+- **Frontend**
+  - `web/src/pages/Intelligence/index.jsx` & `web/src/components/settings/IntelligenceSetting.jsx`: admin page at `/console/intelligence` (left sidebar under `管理员` -> right below `渠道管理`, named `智能路由`). Features inline clickable tag editing/adding/deleting, per-tag `creator` filter, `prefer_search` toggle, and paginated leaderboard/log tabs.
+  - `web/src/components/layout/SiderBar.jsx`, `web/src/App.jsx`, `web/src/hooks/common/useSidebar.js`, `web/src/helpers/render.jsx`: route, sidebar item, default visibility, and `Sparkles` icon.
+  - `web/src/components/table/usage-logs/UsageLogsColumnDefs.jsx` & `web/src/helpers/render.jsx`: smart-routing logs render `Sparkles` (left) + `Route` (right) icons and popover labels `智能路由标签:` / `实际并计费模型:` (ordinary channel mappings remain unchanged).
+
+### 3. Key Matching & Ranking Rules (Pitfalls to Preserve)
+- **Strict Version Matching**: `extractVersionTokens` + `extractNameTokens` in `service/intelligence_sync.go` require exact version and family token equality (`gpt-6-astra` must NOT match `gpt-6.3-astra`; `gpt-6.1-sol` must NOT match `gpt-6.2-sol`). Date stamps (`YYYYMMDD`) are stripped.
+- **Suffix Handling**: `search` is stripped during matching so `-search` variants (e.g. `gemini-helium-search`) inherit their base model's score; `exclude_keywords` (`mini,nano,lite,flash,haiku,tiny,small`) isolate lightweight variants from flagships.
+- **Fallback & `prefer_search`**: Unmatched enabled channel models (matching tag `creator` if set) are appended at the tail with score `0`. When scores tie, `intelligence_setting.prefer_search` controls whether `-search` models rank first (default `false`).
+- **Manual Locks**: Rows with `manual_locked = true` are never overwritten by automatic sync.
+
+### 4. Windows Local Build & Preview Notes
+- **Frontend (`web/`)**: `bun` is not installed locally on Windows; use `npm --proxy=http://127.0.0.1:7890 --https-proxy=http://127.0.0.1:7890 install --no-save --legacy-peer-deps antd react-icons@5.5.0` if `node_modules` is missing (`@lobehub/icons` needs `antd`, and `react-icons@5.5.0` is required for `SiLinkedin`), then `DISABLE_ESLINT_PLUGIN=true VITE_REACT_APP_VERSION=v0.13.2 npm run build`.
+- **Backend**: `CGO_ENABLED=0 GOPROXY=https://goproxy.cn,direct go build -ldflags "-s -w -X 'github.com/QuantumNous/new-api/common.Version=v0.13.2-intel-preview'" -o nice-api.exe .` (embeds `web/dist`).
+- **Local Preview**: Run `nice-api.exe` from `preview-data/` with `PORT=3001`, `SQLITE_PATH=.../preview-data/one-api.db`, and `HTTP_PROXY=http://127.0.0.1:7890 HTTPS_PROXY=http://127.0.0.1:7890` (needed on this Windows host to reach `livebench.ai`). Local binaries/DBs are untracked and must not be committed.
+
