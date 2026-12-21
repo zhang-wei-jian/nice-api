@@ -80,6 +80,7 @@ import {
   Package,
   Server,
   CalendarClock,
+  Sparkles,
 } from 'lucide-react';
 import {
   SiAtlassian,
@@ -139,6 +140,8 @@ export function getLucideIcon(key, selected = false) {
       return <CreditCard {...commonProps} color={iconColor} />;
     case 'channel':
       return <Layers {...commonProps} color={iconColor} />;
+    case 'intelligence':
+      return <Sparkles {...commonProps} color={iconColor} />;
     case 'redemption':
       return <Gift {...commonProps} color={iconColor} />;
     case 'user':
@@ -743,16 +746,19 @@ export function renderModelTag(modelName, options = {}) {
     size = 'default',
     shape = 'circle',
     onClick,
+    prefixIcon,
     suffixIcon,
   } = options;
 
   const categories = getModelCategories(i18next.t);
-  let icon = null;
+  let icon = prefixIcon !== undefined ? prefixIcon : null;
 
-  for (const [key, category] of Object.entries(categories)) {
-    if (key !== 'all' && category.filter({ model_name: modelName })) {
-      icon = category.icon;
-      break;
+  if (prefixIcon === undefined) {
+    for (const [key, category] of Object.entries(categories)) {
+      if (key !== 'all' && category.filter({ model_name: modelName })) {
+        icon = category.icon;
+        break;
+      }
     }
   }
 

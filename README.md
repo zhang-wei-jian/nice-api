@@ -2,10 +2,19 @@
 
 > 📌 **本仓库说明**
 >
-> 本仓库固定于上游 [QuantumNous/new-api](https://github.com/QuantumNous/new-api) 的 **v0.13.2**（commit `bee339d`，2026-04-27），
-> 保留 2023-04-22 至 2026-04-27 共 **5671 条原始提交历史**，代码与官方 tag 逐字节一致（tree hash `58024e8`），未做任何改动。
+> 本仓库基于上游 [QuantumNous/new-api](https://github.com/QuantumNous/new-api) 的 **v0.13.2**（原始基线已打标签 [`v0.13.2-orig`](../../tree/v0.13.2-orig)），保留 2023-04-22 至 2026-04-27 共 **5671 条原始提交历史**。
 >
-> 选择停留在这一版的原因，见下方「版本说明」。
+> 在保持原版数据库表结构**零修改**的前提下，新增了 **智能路由**（LiveBench 免 Key 榜单同步、自定义虚拟标签、厂商过滤、使用日志实际模型气泡）功能，详见 [`CHANGELOG.md`](./CHANGELOG.md)。
+>
+> ### Docker 镜像部署（GHCR 自动构建）
+>
+> ```bash
+> docker pull ghcr.io/zhang-wei-jian/nice-api:latest
+> ```
+>
+> 1Panel / Docker Compose 中将镜像替换为 `ghcr.io/zhang-wei-jian/nice-api:latest` 即可；如需随时切回纯净原版 `v0.13.2`，换回官方镜像且不会破坏任何现有数据。
+>
+> 选择停留在 v0.13.2 的原因，见下方「版本说明」。
 
 ---
 

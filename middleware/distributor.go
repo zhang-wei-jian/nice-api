@@ -81,6 +81,16 @@ func Distribute() func(c *gin.Context) {
 				}
 				var selectGroup string
 				usingGroup := common.GetContextKeyString(c, constant.ContextKeyUsingGroup)
+				userGroupForIntel := common.GetContextKeyString(c, constant.ContextKeyUserGroup)
+				if candidates, _, matched := service.ResolveIntelligenceTagCandidates(modelRequest.Model, usingGroup, userGroupForIntel); matched {
+					if len(candidates) == 0 {
+						abortWithOpenAiMessage(c, http.StatusServiceUnavailable, fmt.Sprintf("分组 %s 下智能标签 %s 暂无已评分的可用模型", usingGroup, modelRequest.Model), types.ErrorCodeModelNotFound)
+						return
+					}
+					common.SetContextKey(c, constant.ContextKeyIntelligenceTag, modelRequest.Model)
+					common.SetContextKey(c, constant.ContextKeyIntelligenceCandidates, candidates)
+					modelRequest.Model = candidates[0]
+				}
 				// check path is /pg/chat/completions
 				if strings.HasPrefix(c.Request.URL.Path, "/pg/chat/completions") {
 					playgroundRequest := &dto.PlayGroundRequest{}

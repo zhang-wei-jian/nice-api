@@ -230,6 +230,32 @@ func Relay(c *gin.Context, relayFormat types.RelayFormat) {
 		processChannelError(c, *types.NewChannelError(channel.Id, channel.Type, channel.Name, channel.ChannelInfo.IsMultiKey, common.GetContextKeyString(c, constant.ContextKeyChannelKey), channel.GetAutoBan()), newAPIError)
 
 		if !shouldRetry(c, newAPIError, common.RetryTimes-retryParam.GetRetry()) {
+			// If this request came from an intelligence tag, fall back to the next highest-ranked model candidate.
+			if rawCandidates, ok := common.GetContextKey(c, constant.ContextKeyIntelligenceCandidates); ok {
+				if candidates, ok := rawCandidates.([]string); ok && len(candidates) > 1 {
+					nextIdx := -1
+					for i, name := range candidates {
+						if name == relayInfo.OriginModelName && i+1 < len(candidates) {
+							nextIdx = i + 1
+							break
+						}
+					}
+					if nextIdx > 0 {
+						nextModel := candidates[nextIdx]
+						logger.LogInfo(c, fmt.Sprintf("intelligence tag fallback: %s -> %s", relayInfo.OriginModelName, nextModel))
+						relayInfo.OriginModelName = nextModel
+						if relayInfo.ChannelMeta != nil {
+							relayInfo.ChannelMeta.UpstreamModelName = nextModel
+						}
+						if relayInfo.Request != nil {
+							relayInfo.Request.SetModelName(nextModel)
+						}
+						retryParam.ModelName = nextModel
+						retryParam.SetRetry(-1) // loop will increment to 0
+						continue
+					}
+				}
+			}
 			break
 		}
 	}
