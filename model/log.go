@@ -7,6 +7,7 @@ import (
 	"time"
 
 	"github.com/QuantumNous/new-api/common"
+	"github.com/QuantumNous/new-api/constant"
 	"github.com/QuantumNous/new-api/logger"
 	"github.com/QuantumNous/new-api/types"
 
@@ -204,6 +205,19 @@ type RecordConsumeLogParams struct {
 func RecordConsumeLog(c *gin.Context, userId int, params RecordConsumeLogParams) {
 	if !common.LogConsumeEnabled {
 		return
+	}
+	if c != nil {
+		if intelTag := common.GetContextKeyString(c, constant.ContextKeyIntelligenceTag); intelTag != "" && intelTag != params.ModelName {
+			if params.Other == nil {
+				params.Other = make(map[string]interface{})
+			}
+			if up, ok := params.Other["upstream_model_name"].(string); !ok || up == "" {
+				params.Other["upstream_model_name"] = params.ModelName
+			}
+			params.Other["is_model_mapped"] = true
+			params.Other["intelligence_tag"] = intelTag
+			params.ModelName = intelTag
+		}
 	}
 	logger.LogInfo(c, fmt.Sprintf("record consume log: userId=%d, params=%s", userId, common.GetJsonString(params)))
 	username := c.GetString("username")

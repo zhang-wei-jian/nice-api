@@ -275,8 +275,12 @@ function renderModelName(record, copyText, t) {
     other?.is_model_mapped &&
     other?.upstream_model_name &&
     other?.upstream_model_name !== '';
+  let intelPrefixIcon = other?.intelligence_tag ? (
+    <Sparkles style={{ width: '0.9em', height: '0.9em', opacity: 0.85 }} />
+  ) : undefined;
   if (!modelMapped) {
     return renderModelTag(record.model_name, {
+      prefixIcon: intelPrefixIcon,
       onClick: (event) => {
         copyText(event, record.model_name).then((r) => {});
       },
@@ -294,6 +298,7 @@ function renderModelName(record, copyText, t) {
                       {t('请求并计费模型')}:
                     </Typography.Text>
                     {renderModelTag(record.model_name, {
+                      prefixIcon: intelPrefixIcon,
                       onClick: (event) => {
                         copyText(event, record.model_name).then((r) => {});
                       },
@@ -316,6 +321,7 @@ function renderModelName(record, copyText, t) {
             }
           >
             {renderModelTag(record.model_name, {
+              prefixIcon: intelPrefixIcon,
               onClick: (event) => {
                 copyText(event, record.model_name).then((r) => {});
               },

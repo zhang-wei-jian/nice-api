@@ -533,6 +533,11 @@ func GetUserModels(c *gin.Context) {
 				models = append(models, g)
 			}
 		}
+		for _, tag := range service.GetAvailableIntelligenceTagsForGroup(group, user.Group) {
+			if !common.StringsContains(models, tag) {
+				models = append(models, tag)
+			}
+		}
 	}
 	c.JSON(http.StatusOK, gin.H{
 		"success": true,

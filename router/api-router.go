@@ -207,6 +207,15 @@ func SetApiRouter(router *gin.Engine) {
 			ratioSyncRoute.GET("/channels", controller.GetSyncableChannels)
 			ratioSyncRoute.POST("/fetch", controller.FetchUpstreamRatios)
 		}
+		intelligenceRoute := apiRouter.Group("/intelligence")
+		intelligenceRoute.Use(middleware.AdminAuth())
+		{
+			intelligenceRoute.GET("/status", controller.GetIntelligenceStatus)
+			intelligenceRoute.PUT("/settings", controller.UpdateIntelligenceSettings)
+			intelligenceRoute.POST("/sync", controller.TriggerIntelligenceSync)
+			intelligenceRoute.POST("/models", controller.UpsertModelIntelligence)
+			intelligenceRoute.DELETE("/models/:id", controller.DeleteModelIntelligence)
+		}
 		channelRoute := apiRouter.Group("/channel")
 		channelRoute.Use(middleware.AdminAuth())
 		{

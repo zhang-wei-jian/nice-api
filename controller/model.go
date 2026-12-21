@@ -198,6 +198,19 @@ func ListModels(c *gin.Context, modelType int) {
 				})
 			}
 		}
+		// Expose virtual intelligence tags (e.g. latest, smart, smart-code) in /v1/models when enabled and resolvable.
+		for _, tag := range service.GetAvailableIntelligenceTagsForGroup(group, userGroup) {
+			if common.StringsContains(models, tag) {
+				continue
+			}
+			userOpenAiModels = append(userOpenAiModels, dto.OpenAIModels{
+				Id:                     tag,
+				Object:                 "model",
+				Created:                1626777600,
+				OwnedBy:                "intelligence-router",
+				SupportedEndpointTypes: []constant.EndpointType{constant.EndpointTypeOpenAI},
+			})
+		}
 	}
 
 	switch modelType {
@@ -253,9 +266,15 @@ func DashboardListModels(c *gin.Context) {
 }
 
 func EnabledListModels(c *gin.Context) {
+	models := model.GetEnabledModels()
+	for _, tag := range service.GetAvailableIntelligenceTagsForGroup("", "") {
+		if !common.StringsContains(models, tag) {
+			models = append(models, tag)
+		}
+	}
 	c.JSON(200, gin.H{
 		"success": true,
-		"data":    model.GetEnabledModels(),
+		"data":    models,
 	})
 }
 
