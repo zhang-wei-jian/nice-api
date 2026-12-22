@@ -16,11 +16,205 @@ import {
   Table,
   Tabs,
   Tag,
+  Tooltip,
   Typography,
   Modal,
 } from '@douyinfe/semi-ui';
-import { Bot, Brain, Code2, Crown, Pencil, Plus } from 'lucide-react';
+import {
+  DndContext,
+  closestCenter,
+  PointerSensor,
+  KeyboardSensor,
+  useSensor,
+  useSensors,
+} from '@dnd-kit/core';
+import {
+  SortableContext,
+  arrayMove,
+  rectSortingStrategy,
+  sortableKeyboardCoordinates,
+  useSortable,
+} from '@dnd-kit/sortable';
+import { CSS } from '@dnd-kit/utilities';
+import {
+  Bot,
+  Brain,
+  Code2,
+  Crown,
+  Lock,
+  Pencil,
+  Plus,
+  RotateCcw,
+} from 'lucide-react';
 import { API, showError, showSuccess } from '../../helpers';
+
+const DRAG_TAG_RGB_CSS = `
+@property --nice-rgb-angle {
+  syntax: '<angle>';
+  initial-value: 0deg;
+  inherits: false;
+}
+@keyframes nice-rgb-spin {
+  to {
+    --nice-rgb-angle: 360deg;
+  }
+}
+.nice-drag-tag {
+  position: relative;
+  display: inline-flex;
+  padding: 1.5px;
+  border-radius: 5px;
+}
+.nice-drag-tag::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  padding: 1.5px;
+  border-radius: 5px;
+  background: conic-gradient(
+    from var(--nice-rgb-angle),
+    rgba(96, 165, 250, 0.8),
+    rgba(167, 139, 250, 0.8),
+    rgba(244, 114, 182, 0.7),
+    rgba(52, 211, 153, 0.8),
+    rgba(96, 165, 250, 0.8)
+  );
+  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  -webkit-mask-composite: xor;
+  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+  mask-composite: exclude;
+  opacity: 0;
+  transition: opacity 0.25s ease;
+  pointer-events: none;
+}
+.nice-drag-tag:hover::before,
+.nice-drag-tag.is-dragging::before {
+  opacity: 1;
+  animation: nice-rgb-spin 3.5s linear infinite;
+}
+.nice-drag-tag > .semi-tag {
+  position: relative;
+  z-index: 1;
+  margin: 0 !important;
+}
+`;
+
+const SortableCandidateTag = ({ id, index }) => {
+  const {
+    attributes,
+    listeners,
+    setNodeRef,
+    transform,
+    transition,
+    isDragging,
+  } = useSortable({ id });
+  const style = {
+    transform: CSS.Transform.toString(transform),
+    transition,
+    opacity: isDragging ? 0.6 : 1,
+    cursor: isDragging ? 'grabbing' : 'grab',
+    display: 'inline-flex',
+    touchAction: 'none',
+    userSelect: 'none',
+  };
+  return (
+    <div
+      ref={setNodeRef}
+      style={style}
+      className={`nice-drag-tag${isDragging ? ' is-dragging' : ''}`}
+      {...attributes}
+      {...listeners}
+    >
+      <Tag color={index === 0 ? 'green' : 'grey'}>
+        #{index + 1} {id}
+      </Tag>
+    </div>
+  );
+};
+
+const CandidateQueueCell = ({ row, onReorder, onReset }) => {
+  const list = Array.isArray(row.candidates) ? row.candidates : [];
+  const isCustom =
+    Array.isArray(row.custom_order) && row.custom_order.length > 0;
+  const total = Number(row.total_candidates || list.length);
+  const hiddenCount = Math.max(0, total - list.length);
+
+  const sensors = useSensors(
+    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
+    useSensor(KeyboardSensor, {
+      coordinateGetter: sortableKeyboardCoordinates,
+    })
+  );
+
+  if (list.length === 0) {
+    return '-';
+  }
+
+  const handleDragEnd = (event) => {
+    const { active, over } = event;
+    if (!over || active.id === over.id) return;
+    const oldIndex = list.indexOf(active.id);
+    const newIndex = list.indexOf(over.id);
+    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
+    const nextList = arrayMove(list, oldIndex, newIndex);
+    onReorder(row.tag, nextList);
+  };
+
+  return (
+    <div
+      style={{
+        display: 'flex',
+        flexWrap: 'wrap',
+        alignItems: 'center',
+        gap: 6,
+      }}
+    >
+      <DndContext
+        sensors={sensors}
+        collisionDetection={closestCenter}
+        onDragEnd={handleDragEnd}
+      >
+        <SortableContext items={list} strategy={rectSortingStrategy}>
+          {list.map((m, idx) => (
+            <SortableCandidateTag key={m} id={m} index={idx} />
+          ))}
+        </SortableContext>
+      </DndContext>
+      {hiddenCount > 0 && (
+        <Tooltip
+          content={`当前共 ${total} 个候选模型，还有 ${hiddenCount} 个未显示；可在「设置 → 候选队列显示数量」调整`}
+        >
+          <Tag color='grey' type='ghost' size='small'>
+            +{hiddenCount}
+          </Tag>
+        </Tooltip>
+      )}
+      {isCustom && (
+        <>
+          <Tooltip content='已手动锁定顺序，榜单同步不会覆盖（下线模型自动跳过，新模型排在末尾）'>
+            <Tag color='orange' type='light' size='small'>
+              <span
+                style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
+              >
+                <Lock size={10} /> 手动
+              </span>
+            </Tag>
+          </Tooltip>
+          <Tooltip content='恢复默认自动排序'>
+            <Button
+              size='small'
+              theme='borderless'
+              type='tertiary'
+              icon={<RotateCcw size={13} />}
+              onClick={() => onReset(row.tag)}
+              style={{ padding: '0 4px', height: 22 }}
+            />
+          </Tooltip>
+        </>
+      )}
+    </div>
+  );
+};
 
 const renderMetricIcon = (metric, size = 13) => {
   if (metric === 'coding') return <Code2 size={size} />;
@@ -75,6 +269,13 @@ const parseTagRulesString = (raw) => {
                 ? r.metric
                 : 'intelligence',
             creator: String(r.creator || '').trim(),
+            ...(Array.isArray(r.custom_order) && r.custom_order.length > 0
+              ? {
+                  custom_order: r.custom_order
+                    .map((m) => String(m || '').trim())
+                    .filter(Boolean),
+                }
+              : {}),
           }))
           .filter((r) => r.tag);
       }
@@ -115,6 +316,9 @@ const formatTagRulesString = (rules) =>
         ...(String(r.creator || '').trim()
           ? { creator: String(r.creator).trim() }
           : {}),
+        ...(Array.isArray(r.custom_order) && r.custom_order.length > 0
+          ? { custom_order: r.custom_order }
+          : {}),
       }))
   );
 
@@ -147,6 +351,8 @@ const IntelligenceSetting = () => {
   const [status, setStatus] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [modelPageSize, setModelPageSize] = useState(10);
+  const [modelSearch, setModelSearch] = useState('');
+  const [onlyMatched, setOnlyMatched] = useState(false);
   const [tagEditOpen, setTagEditOpen] = useState(false);
   const [tagEditSaving, setTagEditSaving] = useState(false);
   const [tagEditForm, setTagEditForm] = useState({
@@ -168,6 +374,7 @@ const IntelligenceSetting = () => {
       'mini,nano,lite,flash,haiku,tiny,small',
     'intelligence_setting.allow_fallback': true,
     'intelligence_setting.max_fallback_models': 3,
+    'intelligence_setting.max_display_candidates': 8,
     'intelligence_setting.prefer_search': false,
   });
 
@@ -209,6 +416,8 @@ const IntelligenceSetting = () => {
             ),
             'intelligence_setting.max_fallback_models':
               d.config.max_fallback_models || 3,
+            'intelligence_setting.max_display_candidates':
+              d.config.max_display_candidates || 8,
             'intelligence_setting.prefer_search': Boolean(
               d.config.prefer_search
             ),
@@ -270,6 +479,8 @@ const IntelligenceSetting = () => {
         allow_fallback: Boolean(inputs['intelligence_setting.allow_fallback']),
         max_fallback_models:
           Number(inputs['intelligence_setting.max_fallback_models']) || 3,
+        max_display_candidates:
+          Number(inputs['intelligence_setting.max_display_candidates']) || 8,
         prefer_search: Boolean(inputs['intelligence_setting.prefer_search']),
       };
       if (String(inputs['intelligence_setting.api_key'] || '').trim()) {
@@ -366,10 +577,25 @@ const IntelligenceSetting = () => {
       showError(`标签 ${newTag} 已存在`);
       return;
     }
+    const existingRule = !tagEditForm.isAdd
+      ? rules.find((r) => r.tag === tagEditForm.oldTag)
+      : null;
+    const nextCreator = String(tagEditForm.creator || '').trim();
+    const normalizeCreators = (raw) =>
+      parseCreatorList(raw)
+        .map((c) => c.toLowerCase())
+        .sort()
+        .join(',');
+    const creatorChanged =
+      !tagEditForm.isAdd &&
+      normalizeCreators(existingRule?.creator) !== normalizeCreators(nextCreator);
     const nextItem = {
       tag: newTag,
       metric: tagEditForm.metric,
-      creator: String(tagEditForm.creator || '').trim(),
+      creator: nextCreator,
+      ...(!creatorChanged && existingRule?.custom_order?.length
+        ? { custom_order: existingRule.custom_order }
+        : {}),
     };
     const nextRules = tagEditForm.isAdd
       ? [...rules, nextItem]
@@ -433,6 +659,72 @@ const IntelligenceSetting = () => {
     }
   };
 
+  const handleReorderTagCandidates = async (tagName, newOrder) => {
+    const rules = parseTagRulesString(inputs['intelligence_setting.tags']);
+    const nextRules = rules.map((r) =>
+      r.tag === tagName ? { ...r, custom_order: newOrder } : r
+    );
+    const nextTagsStr = formatTagRulesString(nextRules);
+    // Optimistically update UI for instant drag feedback
+    setStatus((prev) => {
+      if (!prev || !Array.isArray(prev.tags)) return prev;
+      return {
+        ...prev,
+        tags: prev.tags.map((t) =>
+          t.tag === tagName
+            ? { ...t, candidates: newOrder, custom_order: newOrder }
+            : t
+        ),
+      };
+    });
+    try {
+      const res = await API.put('/api/intelligence/settings', {
+        tags: nextTagsStr,
+      });
+      if (res.data?.success) {
+        setInputs((prev) => ({
+          ...prev,
+          'intelligence_setting.tags': nextTagsStr,
+        }));
+        if (res.data.data) setStatus(res.data.data);
+        showSuccess(`已保存「${tagName}」的手动排序`);
+      } else {
+        showError(res.data?.message || '保存排序失败');
+        await loadAll();
+      }
+    } catch {
+      showError('保存排序失败');
+      await loadAll();
+    }
+  };
+
+  const handleResetTagOrder = async (tagName) => {
+    const rules = parseTagRulesString(inputs['intelligence_setting.tags']);
+    const nextRules = rules.map((r) => {
+      if (r.tag !== tagName) return r;
+      const { custom_order, ...rest } = r;
+      return rest;
+    });
+    const nextTagsStr = formatTagRulesString(nextRules);
+    try {
+      const res = await API.put('/api/intelligence/settings', {
+        tags: nextTagsStr,
+      });
+      if (res.data?.success) {
+        setInputs((prev) => ({
+          ...prev,
+          'intelligence_setting.tags': nextTagsStr,
+        }));
+        if (res.data.data) setStatus(res.data.data);
+        showSuccess(`已恢复「${tagName}」为默认自动排序`);
+      } else {
+        showError(res.data?.message || '恢复默认失败');
+      }
+    } catch {
+      showError('恢复默认失败');
+    }
+  };
+
   const tagColumns = [
     {
       title: '模型标签',
@@ -489,18 +781,13 @@ const IntelligenceSetting = () => {
     {
       title: '顺延候选队列',
       dataIndex: 'candidates',
-      render: (list) =>
-        Array.isArray(list) && list.length > 0 ? (
-          <Space wrap>
-            {list.map((m, idx) => (
-              <Tag key={m} color={idx === 0 ? 'green' : 'grey'}>
-                #{idx + 1} {m}
-              </Tag>
-            ))}
-          </Space>
-        ) : (
-          '-'
-        ),
+      render: (_list, row) => (
+        <CandidateQueueCell
+          row={row}
+          onReorder={handleReorderTagCandidates}
+          onReset={handleResetTagOrder}
+        />
+      ),
     },
   ];
 
@@ -570,6 +857,22 @@ const IntelligenceSetting = () => {
       .map((item, idx) => ({ ...item, rank: idx + 1 }));
   }, [status?.models, enabledModelSet]);
 
+  const filteredRankedModels = React.useMemo(() => {
+    const q = String(modelSearch || '').trim().toLowerCase();
+    return rankedModels.filter((row) => {
+      if (onlyMatched && (!row.matched_models || row.matched_models.length === 0)) {
+        return false;
+      }
+      if (!q) return true;
+      if (String(row.board_name || '').toLowerCase().includes(q)) {
+        return true;
+      }
+      return (row.matched_models || []).some((m) =>
+        String(m).toLowerCase().includes(q)
+      );
+    });
+  }, [rankedModels, modelSearch, onlyMatched]);
+
   const modelColumns = [
     {
       title: '排行榜',
@@ -583,9 +886,9 @@ const IntelligenceSetting = () => {
           row.rank === 1
             ? { ...baseStyle, backgroundColor: '#111827', color: '#f9fafb', fontWeight: 600 }
             : row.rank === 2
-            ? { ...baseStyle, backgroundColor: '#374151', color: '#f3f4f6', fontWeight: 600 }
+            ? { ...baseStyle, backgroundColor: 'rgba(17, 24, 39, 0.72)', color: 'rgba(243, 244, 246, 0.92)', fontWeight: 600 }
             : row.rank === 3
-            ? { ...baseStyle, backgroundColor: '#6b7280', color: '#f9fafb', fontWeight: 600 }
+            ? { ...baseStyle, backgroundColor: 'rgba(17, 24, 39, 0.48)', color: 'rgba(229, 231, 235, 0.85)', fontWeight: 600 }
             : baseStyle;
         return (
           <Space size={8}>
@@ -742,6 +1045,7 @@ const IntelligenceSetting = () => {
 
   return (
     <Spin spinning={loading} size='large'>
+      <style>{DRAG_TAG_RGB_CSS}</style>
       <Card style={{ marginTop: '10px' }}>
         <div
           style={{
@@ -760,10 +1064,42 @@ const IntelligenceSetting = () => {
               checked={inputs['intelligence_setting.enabled']}
               onChange={handleToggleEnabled}
             />
-            <Text type='tertiary' size='small'>
-              {status?.release_date ? `期号 ${status.release_date} · ` : ''}
-              上次同步：{formatTime(status?.last_sync_time)}
-            </Text>
+            <Tooltip
+              content={
+                !status?.last_sync_time
+                  ? '尚未同步过榜单'
+                  : status?.last_sync_ok
+                  ? status?.last_sync_msg || '上次同步成功'
+                  : status?.last_sync_msg || '上次同步失败，可查看同步日志'
+              }
+            >
+              <span
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  cursor: 'default',
+                }}
+              >
+                <span
+                  style={{
+                    width: 8,
+                    height: 8,
+                    borderRadius: '50%',
+                    display: 'inline-block',
+                    backgroundColor: !status?.last_sync_time
+                      ? '#9ca3af'
+                      : status?.last_sync_ok
+                      ? '#22c55e'
+                      : '#ef4444',
+                  }}
+                />
+                <Text type='tertiary' size='small'>
+                  {status?.release_date ? `期号 ${status.release_date} · ` : ''}
+                  上次同步：{formatTime(status?.last_sync_time)}
+                </Text>
+              </span>
+            </Tooltip>
           </Space>
           <Space>
             <Button theme='solid' loading={syncing} onClick={handleSyncNow}>
@@ -833,9 +1169,34 @@ const IntelligenceSetting = () => {
             }
           >
             <TabPane
-              tab={`模型排行 (${rankedModels.length})`}
+              tab={`模型排行 (${filteredRankedModels.length})`}
               itemKey='models'
             >
+              <div
+                style={{
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 12,
+                  marginBottom: 10,
+                  flexWrap: 'wrap',
+                }}
+              >
+                <Input
+                  showClear
+                  placeholder='搜索榜单名或渠道模型名...'
+                  style={{ width: 260 }}
+                  value={modelSearch}
+                  onChange={(v) => setModelSearch(v)}
+                />
+                <Space size={6}>
+                  <Switch
+                    size='small'
+                    checked={onlyMatched}
+                    onChange={(v) => setOnlyMatched(v)}
+                  />
+                  <Text size='small'>仅看已匹配</Text>
+                </Space>
+              </div>
               <Table
                 size='small'
                 pagination={{
@@ -846,10 +1207,12 @@ const IntelligenceSetting = () => {
                 }}
                 rowKey='key'
                 columns={modelColumns}
-                dataSource={rankedModels}
+                dataSource={filteredRankedModels}
                 empty={
                   <Text type='tertiary'>
-                    还没有评分数据，点右上角「立即同步」拉取最新榜单
+                    {modelSearch || onlyMatched
+                      ? '没有符合筛选条件的模型'
+                      : '还没有评分数据，点右上角「立即同步」拉取最新榜单'}
                   </Text>
                 }
               />
@@ -979,7 +1342,7 @@ const IntelligenceSetting = () => {
           </div>
 
           <Row gutter={12} style={{ width: '100%' }}>
-            <Col span={8}>
+            <Col span={6}>
               <Text strong>自动同步（小时）</Text>
               <InputNumber
                 style={{ width: '100%', marginTop: 6 }}
@@ -994,12 +1357,12 @@ const IntelligenceSetting = () => {
                 }
               />
             </Col>
-            <Col span={8}>
+            <Col span={6}>
               <Text strong>顺延候选上限</Text>
               <InputNumber
                 style={{ width: '100%', marginTop: 6 }}
                 min={1}
-                max={10}
+                max={20}
                 value={inputs['intelligence_setting.max_fallback_models']}
                 onChange={(v) =>
                   setInputs((prev) => ({
@@ -1009,8 +1372,23 @@ const IntelligenceSetting = () => {
                 }
               />
             </Col>
+            <Col span={6}>
+              <Text strong>队列显示数量</Text>
+              <InputNumber
+                style={{ width: '100%', marginTop: 6 }}
+                min={1}
+                max={100}
+                value={inputs['intelligence_setting.max_display_candidates']}
+                onChange={(v) =>
+                  setInputs((prev) => ({
+                    ...prev,
+                    'intelligence_setting.max_display_candidates': v || 8,
+                  }))
+                }
+              />
+            </Col>
             <Col
-              span={8}
+              span={6}
               style={{
                 display: 'flex',
                 alignItems: 'flex-end',

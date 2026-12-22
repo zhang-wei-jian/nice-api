@@ -10,23 +10,25 @@ import (
 
 // TagRule defines how a virtual model tag (e.g. "latest", "smart-code") maps to a ranking metric and optional creator filter.
 type TagRule struct {
-	Tag     string `json:"tag"`
-	Metric  string `json:"metric"`            // intelligence | coding | agentic
-	Creator string `json:"creator,omitempty"` // empty = all creators
+	Tag         string   `json:"tag"`
+	Metric      string   `json:"metric"`                 // intelligence | coding | agentic
+	Creator     string   `json:"creator,omitempty"`      // empty = all creators
+	CustomOrder []string `json:"custom_order,omitempty"` // optional manually pinned candidate order
 }
 
 // IntelligenceSetting stores configuration for automatic model intelligence ranking and tag routing.
 type IntelligenceSetting struct {
-	Enabled           bool   `json:"enabled"`
-	Source            string `json:"source"` // livebench (free, no key) | artificialanalysis (requires free key)
-	ApiKey            string `json:"api_key"`
-	ApiUrl            string `json:"api_url"`
-	SyncIntervalHours int    `json:"sync_interval_hours"`
-	Tags              string `json:"tags"`
-	ExcludeKeywords   string `json:"exclude_keywords"`
-	AllowFallback     bool   `json:"allow_fallback"`
-	MaxFallbackModels int    `json:"max_fallback_models"`
-	PreferSearch      bool   `json:"prefer_search"`
+	Enabled              bool   `json:"enabled"`
+	Source               string `json:"source"` // livebench (free, no key) | artificialanalysis (requires free key)
+	ApiKey               string `json:"api_key"`
+	ApiUrl               string `json:"api_url"`
+	SyncIntervalHours    int    `json:"sync_interval_hours"`
+	Tags                 string `json:"tags"`
+	ExcludeKeywords      string `json:"exclude_keywords"`
+	AllowFallback        bool   `json:"allow_fallback"`
+	MaxFallbackModels    int    `json:"max_fallback_models"`
+	MaxDisplayCandidates int    `json:"max_display_candidates"`
+	PreferSearch         bool   `json:"prefer_search"`
 }
 
 const (
@@ -49,9 +51,10 @@ var (
 		SyncIntervalHours: 24,
 		Tags:              DefaultTags,
 		ExcludeKeywords:   DefaultExcludeKeywords,
-		AllowFallback:     true,
-		MaxFallbackModels: 3,
-		PreferSearch:      false,
+		AllowFallback:        true,
+		MaxFallbackModels:    3,
+		MaxDisplayCandidates: 8,
+		PreferSearch:         false,
 	}
 	mu           sync.RWMutex
 	OnUpdateFunc func()
@@ -73,6 +76,9 @@ func GetIntelligenceSetting() *IntelligenceSetting {
 	copied := intelligenceSetting
 	if strings.TrimSpace(copied.Source) == "" {
 		copied.Source = SourceLiveBench
+	}
+	if copied.MaxDisplayCandidates <= 0 {
+		copied.MaxDisplayCandidates = 8
 	}
 	return &copied
 }
@@ -97,8 +103,23 @@ func ParseTagRules(raw string) []TagRule {
 				tag := strings.TrimSpace(r.Tag)
 				metric := normalizeMetric(r.Metric)
 				creator := strings.TrimSpace(r.Creator)
+				var customOrder []string
+				if len(r.CustomOrder) > 0 {
+					seenOrder := make(map[string]struct{}, len(r.CustomOrder))
+					for _, m := range r.CustomOrder {
+						m = strings.TrimSpace(m)
+						if m == "" {
+							continue
+						}
+						if _, dup := seenOrder[m]; dup {
+							continue
+						}
+						seenOrder[m] = struct{}{}
+						customOrder = append(customOrder, m)
+					}
+				}
 				if tag != "" {
-					out = append(out, TagRule{Tag: tag, Metric: metric, Creator: creator})
+					out = append(out, TagRule{Tag: tag, Metric: metric, Creator: creator, CustomOrder: customOrder})
 				}
 			}
 			if len(out) > 0 {

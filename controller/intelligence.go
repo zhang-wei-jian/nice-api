@@ -28,9 +28,10 @@ type updateIntelligenceSettingsRequest struct {
 	SyncIntervalHours *int    `json:"sync_interval_hours"`
 	Tags              *string `json:"tags"`
 	ExcludeKeywords   *string `json:"exclude_keywords"`
-	AllowFallback     *bool   `json:"allow_fallback"`
-	MaxFallbackModels *int    `json:"max_fallback_models"`
-	PreferSearch      *bool   `json:"prefer_search"`
+	AllowFallback        *bool   `json:"allow_fallback"`
+	MaxFallbackModels    *int    `json:"max_fallback_models"`
+	MaxDisplayCandidates *int    `json:"max_display_candidates"`
+	PreferSearch         *bool   `json:"prefer_search"`
 }
 
 func UpdateIntelligenceSettings(c *gin.Context) {
@@ -107,6 +108,19 @@ func UpdateIntelligenceSettings(c *gin.Context) {
 			maxN = 1
 		}
 		if err := saveOpt("intelligence_setting.max_fallback_models", strconv.Itoa(maxN)); err != nil {
+			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
+			return
+		}
+	}
+	if req.MaxDisplayCandidates != nil {
+		maxD := *req.MaxDisplayCandidates
+		if maxD < 1 {
+			maxD = 1
+		}
+		if maxD > 100 {
+			maxD = 100
+		}
+		if err := saveOpt("intelligence_setting.max_display_candidates", strconv.Itoa(maxD)); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
 			return
 		}

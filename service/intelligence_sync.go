@@ -29,24 +29,27 @@ type IntelligenceSyncLog struct {
 }
 
 type IntelligenceTagResolution struct {
-	Tag         string   `json:"tag"`
-	Metric      string   `json:"metric"`
-	Creator     string   `json:"creator"`
-	Winner      string   `json:"winner"`
-	WinnerScore float64  `json:"winner_score"`
-	Candidates  []string `json:"candidates"`
+	Tag             string   `json:"tag"`
+	Metric          string   `json:"metric"`
+	Creator         string   `json:"creator"`
+	Winner          string   `json:"winner"`
+	WinnerScore     float64  `json:"winner_score"`
+	Candidates      []string `json:"candidates"`
+	TotalCandidates int      `json:"total_candidates"`
+	CustomOrder     []string `json:"custom_order,omitempty"`
 }
 
 type IntelligenceConfigView struct {
-	Enabled           bool   `json:"enabled"`
-	Source            string `json:"source"`
-	ApiUrl            string `json:"api_url"`
-	SyncIntervalHours int    `json:"sync_interval_hours"`
-	Tags              string `json:"tags"`
-	ExcludeKeywords   string `json:"exclude_keywords"`
-	AllowFallback     bool   `json:"allow_fallback"`
-	MaxFallbackModels int    `json:"max_fallback_models"`
-	PreferSearch      bool   `json:"prefer_search"`
+	Enabled              bool   `json:"enabled"`
+	Source               string `json:"source"`
+	ApiUrl               string `json:"api_url"`
+	SyncIntervalHours    int    `json:"sync_interval_hours"`
+	Tags                 string `json:"tags"`
+	ExcludeKeywords      string `json:"exclude_keywords"`
+	AllowFallback        bool   `json:"allow_fallback"`
+	MaxFallbackModels    int    `json:"max_fallback_models"`
+	MaxDisplayCandidates int    `json:"max_display_candidates"`
+	PreferSearch         bool   `json:"prefer_search"`
 }
 
 type IntelligenceStatus struct {
@@ -205,6 +208,26 @@ func parseCreatorFilter(raw string) map[string]bool {
 	return res
 }
 
+func buildCustomOrderRank(customOrder []string) map[string]int {
+	if len(customOrder) == 0 {
+		return nil
+	}
+	ranks := make(map[string]int, len(customOrder))
+	for i, name := range customOrder {
+		name = strings.TrimSpace(name)
+		if name == "" {
+			continue
+		}
+		if _, exists := ranks[name]; !exists {
+			ranks[name] = i
+		}
+	}
+	if len(ranks) == 0 {
+		return nil
+	}
+	return ranks
+}
+
 func matchCreatorFilter(creator string, filter map[string]bool) bool {
 	if len(filter) == 0 {
 		return true
@@ -286,7 +309,18 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 		})
 	}
 
+	customRank := buildCustomOrderRank(rule.CustomOrder)
 	sort.Slice(candidates, func(i, j int) bool {
+		if customRank != nil {
+			ri, oki := customRank[candidates[i].name]
+			rj, okj := customRank[candidates[j].name]
+			if oki && okj {
+				return ri < rj
+			}
+			if oki != okj {
+				return oki
+			}
+		}
 		if candidates[i].score != candidates[j].score {
 			return candidates[i].score > candidates[j].score
 		}
@@ -422,7 +456,18 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 			}
 			list = append(list, scored{name: modelName, score: 0})
 		}
+		customRank := buildCustomOrderRank(r.CustomOrder)
 		sort.Slice(list, func(i, j int) bool {
+			if customRank != nil {
+				ri, oki := customRank[list[i].name]
+				rj, okj := customRank[list[j].name]
+				if oki && okj {
+					return ri < rj
+				}
+				if oki != okj {
+					return oki
+				}
+			}
 			if list[i].score != list[j].score {
 				return list[i].score > list[j].score
 			}
@@ -439,14 +484,20 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 			}
 			return list[i].name < list[j].name
 		})
+		maxDisplay := cfg.MaxDisplayCandidates
+		if maxDisplay <= 0 {
+			maxDisplay = 8
+		}
 		res := IntelligenceTagResolution{
-			Tag:        r.Tag,
-			Metric:     r.Metric,
-			Creator:    creatorFilter,
-			Candidates: make([]string, 0),
+			Tag:             r.Tag,
+			Metric:          r.Metric,
+			Creator:         creatorFilter,
+			Candidates:      make([]string, 0),
+			TotalCandidates: len(list),
+			CustomOrder:     r.CustomOrder,
 		}
 		for i, c := range list {
-			if i >= 8 {
+			if i >= maxDisplay {
 				break
 			}
 			res.Candidates = append(res.Candidates, c.name)
@@ -477,9 +528,10 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 			SyncIntervalHours: cfg.SyncIntervalHours,
 			Tags:              cfg.Tags,
 			ExcludeKeywords:   cfg.ExcludeKeywords,
-			AllowFallback:     cfg.AllowFallback,
-			MaxFallbackModels: cfg.MaxFallbackModels,
-			PreferSearch:      cfg.PreferSearch,
+			AllowFallback:        cfg.AllowFallback,
+			MaxFallbackModels:    cfg.MaxFallbackModels,
+			MaxDisplayCandidates: cfg.MaxDisplayCandidates,
+			PreferSearch:         cfg.PreferSearch,
 		},
 		ReleaseDate:   releaseDate,
 		LastSyncTime:  lastSyncTime,
