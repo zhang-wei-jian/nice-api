@@ -49,7 +49,7 @@ func main() {
 		return
 	}
 
-	common.SysLog("nice-api " + common.Version + " started")
+	common.SysLog("Nice API " + common.Version + " started")
 	if os.Getenv("GIN_MODE") != "debug" {
 		gin.SetMode(gin.ReleaseMode)
 	}

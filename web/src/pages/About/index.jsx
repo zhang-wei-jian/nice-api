@@ -62,7 +62,7 @@ const About = () => {
   const customDescription = (
     <div style={{ textAlign: 'center' }}>
       <p>{t('可在设置页面设置关于内容，支持 HTML & Markdown')}</p>
-      {t('nice-api 项目仓库地址：')}
+      {t('Nice API项目仓库地址：')}
       <a
         href='https://github.com/zhang-wei-jian/nice-api'
         target='_blank'
@@ -78,7 +78,7 @@ const About = () => {
           rel='noopener noreferrer'
           className='!text-semi-color-primary'
         >
-          nice-api
+          Nice API
         </a>{' '}
         {t('© {{currentYear}}', { currentYear })}{' '}
         <a
