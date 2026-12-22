@@ -14,7 +14,6 @@ import (
 	"strings"
 	"sync"
 	"time"
-	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -956,31 +955,42 @@ func modelFamilyWord(s string) string {
 	return s
 }
 
-// charSimilarity returns the Dice coefficient over the character multisets of two normalized names:
-// 2 * sharedCharacters / (len(a) + len(b)).
+const minModelMatchSimilarity = 0.70
+
+// charSimilarity returns the Sørensen–Dice coefficient over adjacent character 2-grams (bigrams)
+// of two normalized names: 2 * sharedBigrams / (lenBigrams(a) + lenBigrams(b)).
+// Unlike single-character bags, bigrams preserve character order so unrelated names sharing a
+// family prefix (e.g. "gemini-auto" vs "gemini-4-carbon") score much lower.
 func charSimilarity(a, b string) float64 {
-	if a == "" || b == "" {
+	ra := []rune(a)
+	rb := []rune(b)
+	if len(ra) < 2 || len(rb) < 2 {
+		if a != "" && a == b {
+			return 1
+		}
 		return 0
 	}
-	bag := make(map[rune]int, len(a))
-	for _, r := range a {
-		bag[r]++
+	bag := make(map[string]int, len(ra)-1)
+	for i := 0; i < len(ra)-1; i++ {
+		bg := string(ra[i : i+2])
+		bag[bg]++
 	}
 	shared := 0
-	for _, r := range b {
-		if bag[r] > 0 {
-			bag[r]--
+	for i := 0; i < len(rb)-1; i++ {
+		bg := string(rb[i : i+2])
+		if bag[bg] > 0 {
+			bag[bg]--
 			shared++
 		}
 	}
-	return 2 * float64(shared) / float64(utf8.RuneCountInString(a)+utf8.RuneCountInString(b))
+	return 2 * float64(shared) / float64((len(ra)-1)+(len(rb)-1))
 }
 
 // matchChannelModelToEntries picks the benchmark entry whose name is most similar to the channel model:
-// both names are split into characters (separators dropped), the entry with the most overlapping
-// characters wins; ties go to the higher benchmark score. Exclude keywords (mini/flash/nano/...)
-// must be present on both sides or neither, and the entry's model family word (gpt/gemini/claude/
-// qwen4/...) must appear in the channel model name.
+// both names are split into adjacent 2-char bigrams (separators dropped), the entry with the highest
+// bigram Dice coefficient (>= minModelMatchSimilarity) wins; ties go to the higher benchmark score.
+// Exclude keywords (mini/flash/nano/...) must be present on both sides or neither, and the entry's
+// model family word (gpt/gemini/claude/qwen4/...) must appear in the channel model name.
 func matchChannelModelToEntries(channelModel string, entries []benchModelEntry, excludeKws []string) (benchModelEntry, bool) {
 	chNorm := normalizeModelName(channelModel)
 	if chNorm == "" {
@@ -1014,7 +1024,7 @@ func matchChannelModelToEntries(channelModel string, entries []benchModelEntry, 
 			continue
 		}
 		sim := charSimilarity(chNorm, normalizeModelName(e.Slug))
-		if sim <= 0 {
+		if sim < minModelMatchSimilarity {
 			continue
 		}
 		if !found || sim > bestSim || (sim == bestSim && e.IntelScore > best.IntelScore) {
