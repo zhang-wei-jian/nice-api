@@ -7,6 +7,13 @@
 - **候选排序新增版本优先级**：分数 → search 偏好 → 输出速度（路由处）→ **版本数字从大到小**（如 `6.1` 排在 `6` 前）→ 名称升序；原先同分时段只有名称字母序。
 - **虚拟标签名不再进入候选**：所有已配置的智能路由标签名（`latest`、`smart`、`smart-code`、`smart-agent`、`deepseek-smart`、`gemini-smart`、`smart-gpt` 及以后新增的）不再被当成真实模型——同步写入 `model_intelligences`、路由候选解析（`ResolveIntelligenceTagCandidates`）、后台智能路由页的候选与待匹配列表（`GetIntelligenceStatus`）三处均已过滤。
 - **默认品牌改为 Nice API**（显示名，沿用原版 `New API` 的大小写风格；仓库/镜像名仍为小写 `nice-api`）：后端默认 `SystemName`（`common/constants.go`）、前端兜底系统名（`web/src/helpers/utils.jsx`）、页面标题/`generator`（`web/index.html`）、启动日志（`main.go`）；页脚「设计与开发由 nice-api」链接、关于页空态仓库链接均改为 `https://github.com/zhang-wei-jian/nice-api`（控制台欢迎语按上游声明保留未动）。
+- **智能路由后台界面与多厂商筛选改版**：
+  - 后端 `IntelligenceStatus` 新增 `enabled_models`，前端可准确区分榜单模型与当前启用渠道模型；
+  - 「模型排行」改为按榜单模型聚合成一行，列顺序调整为「排行榜」在前、「渠道模型名」在后；已匹配的渠道模型以绿色 Tag 高亮展示，多个模型折叠为 `+N` 并在悬停 `Popover` 中列出全部；未匹配显示灰色「未匹配」；
+  - 排名 `#1`/`#2`/`#3` 采用阶梯暗黑配色（`#111827` / `#374151` / `#6b7280`），`#1` 左上角悬浮金色皇冠图标，统一排名标签宽度以对齐模型名；移除冗余的「速度(t/s)」与「来源」列；
+  - 「当前标签」中「虚拟标签」改名「模型标签」，移除冗余的「当前冠军模型」与「得分」两列；修复厂商范围 Tag 使用 AntD 颜色名 `geekblue` 导致不显示底色的问题（改为 Semi UI 原生 `indigo`）；
+  - 为「综合智力 / 代码 / 智能体」补充对应图标（`Brain` / `Code2` / `Bot`），并将「添加评分」按钮移至排行榜 `Tabs` 右侧；
+  - 「厂商范围」支持多选（`Select` 多选，沿用 `creator` 字段以逗号分隔存储，空值仍表示全部厂商，兼容旧配置），后端 `ResolveIntelligenceTagCandidates` 与 `GetIntelligenceStatus` 两处同步支持多厂商匹配。
 
 ## [feat/smart-routing] - 2026-12-21
 

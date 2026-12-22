@@ -187,6 +187,31 @@ func scoreForMetric(item *model.ModelIntelligence, metric string) float64 {
 	}
 }
 
+func parseCreatorFilter(raw string) map[string]bool {
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return nil
+	}
+	res := make(map[string]bool)
+	for _, p := range strings.Split(raw, ",") {
+		c := strings.ToLower(strings.TrimSpace(p))
+		if c != "" {
+			res[c] = true
+		}
+	}
+	if len(res) == 0 {
+		return nil
+	}
+	return res
+}
+
+func matchCreatorFilter(creator string, filter map[string]bool) bool {
+	if len(filter) == 0 {
+		return true
+	}
+	return filter[strings.ToLower(strings.TrimSpace(creator))]
+}
+
 // ResolveIntelligenceTagCandidates returns ranked real models available in enabled channels for usingGroup.
 func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]string, string, bool) {
 	if !intelligence_setting.IsEnabled() {
@@ -204,6 +229,7 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 	}
 	metric := rule.Metric
 	creatorFilter := strings.TrimSpace(rule.Creator)
+	creatorFilterSet := parseCreatorFilter(creatorFilter)
 
 	enabledModels := collectEnabledModelsForGroup(usingGroup, userGroup)
 	if len(enabledModels) == 0 {
@@ -231,7 +257,7 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 		if _, exists := enabledModels[item.ModelName]; !exists {
 			continue
 		}
-		if creatorFilter != "" && !strings.EqualFold(strings.TrimSpace(item.Creator), creatorFilter) {
+		if !matchCreatorFilter(item.Creator, creatorFilterSet) {
 			continue
 		}
 		sc := scoreForMetric(item, metric)
@@ -250,7 +276,7 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 		if seenModels[modelName] || tagNames[modelName] {
 			continue
 		}
-		if creatorFilter != "" && !strings.EqualFold(inferCreatorFromModelName(modelName), creatorFilter) {
+		if !matchCreatorFilter(inferCreatorFromModelName(modelName), creatorFilterSet) {
 			continue
 		}
 		candidates = append(candidates, scored{
@@ -367,6 +393,7 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 			score float64
 		}
 		creatorFilter := strings.TrimSpace(r.Creator)
+		creatorFilterSet := parseCreatorFilter(creatorFilter)
 		var list []scored
 		seenModels := make(map[string]bool)
 		for _, item := range models {
@@ -376,7 +403,7 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 			if _, ok := enabledAll[item.ModelName]; !ok {
 				continue
 			}
-			if creatorFilter != "" && !strings.EqualFold(strings.TrimSpace(item.Creator), creatorFilter) {
+			if !matchCreatorFilter(item.Creator, creatorFilterSet) {
 				continue
 			}
 			sc := scoreForMetric(item, r.Metric)
@@ -390,7 +417,7 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 			if seenModels[modelName] || tagNames[modelName] {
 				continue
 			}
-			if creatorFilter != "" && !strings.EqualFold(inferCreatorFromModelName(modelName), creatorFilter) {
+			if !matchCreatorFilter(inferCreatorFromModelName(modelName), creatorFilterSet) {
 				continue
 			}
 			list = append(list, scored{name: modelName, score: 0})

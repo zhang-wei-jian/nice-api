@@ -19,13 +19,46 @@ import {
   Typography,
   Modal,
 } from '@douyinfe/semi-ui';
-import { Pencil, Plus } from 'lucide-react';
+import { Bot, Brain, Code2, Crown, Pencil, Plus } from 'lucide-react';
 import { API, showError, showSuccess } from '../../helpers';
 
+const renderMetricIcon = (metric, size = 13) => {
+  if (metric === 'coding') return <Code2 size={size} />;
+  if (metric === 'agentic') return <Bot size={size} />;
+  return <Brain size={size} />;
+};
+
+const parseCreatorList = (raw) =>
+  String(raw || '')
+    .split(',')
+    .map((s) => s.trim())
+    .filter(Boolean);
+
 const METRIC_OPTIONS = [
-  { value: 'intelligence', label: '综合 (intelligence)' },
-  { value: 'coding', label: '代码 (coding)' },
-  { value: 'agentic', label: '智能体 (agentic)' },
+  {
+    value: 'intelligence',
+    label: (
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <Brain size={14} /> 综合 (intelligence)
+      </span>
+    ),
+  },
+  {
+    value: 'coding',
+    label: (
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <Code2 size={14} /> 代码 (coding)
+      </span>
+    ),
+  },
+  {
+    value: 'agentic',
+    label: (
+      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+        <Bot size={14} /> 智能体 (agentic)
+      </span>
+    ),
+  },
 ];
 
 const parseTagRulesString = (raw) => {
@@ -429,15 +462,29 @@ const IntelligenceSetting = () => {
       dataIndex: 'metric',
       render: (v) => (
         <Tag color='cyan'>
-          {v === 'coding' ? '代码 (coding)' : v === 'agentic' ? '智能体 (agentic)' : '综合智力 (intelligence)'}
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+            {renderMetricIcon(v, 12)}
+            {v === 'coding' ? '代码 (coding)' : v === 'agentic' ? '智能体 (agentic)' : '综合智力 (intelligence)'}
+          </span>
         </Tag>
       ),
     },
     {
       title: '厂商范围',
       dataIndex: 'creator',
-      render: (v) =>
-        v ? <Tag color='geekblue'>{v}</Tag> : <Tag color='grey'>全部厂商</Tag>,
+      render: (v) => {
+        const list = parseCreatorList(v);
+        if (list.length === 0) return <Tag color='grey'>全部厂商</Tag>;
+        return (
+          <Space wrap size={4}>
+            {list.map((c) => (
+              <Tag key={c} color='indigo'>
+                {c}
+              </Tag>
+            ))}
+          </Space>
+        );
+      },
     },
     {
       title: '顺延候选队列',
@@ -527,23 +574,50 @@ const IntelligenceSetting = () => {
     {
       title: '排行榜',
       dataIndex: 'board_name',
-      render: (v, row) => (
-        <Space size={6}>
-          <Tag
-            size='small'
-            color='grey'
-            type={row.rank <= 3 ? 'solid' : 'light'}
-            style={
-              row.rank <= 3
-                ? { backgroundColor: '#1f2937', color: '#f3f4f6', fontWeight: 600 }
-                : undefined
-            }
-          >
-            #{row.rank}
-          </Tag>
-          <Text strong>{v || '-'}</Text>
-        </Space>
-      ),
+      render: (v, row) => {
+        const baseStyle = {
+          minWidth: 34,
+          justifyContent: 'center',
+        };
+        const rankStyle =
+          row.rank === 1
+            ? { ...baseStyle, backgroundColor: '#111827', color: '#f9fafb', fontWeight: 600 }
+            : row.rank === 2
+            ? { ...baseStyle, backgroundColor: '#374151', color: '#f3f4f6', fontWeight: 600 }
+            : row.rank === 3
+            ? { ...baseStyle, backgroundColor: '#6b7280', color: '#f9fafb', fontWeight: 600 }
+            : baseStyle;
+        return (
+          <Space size={8}>
+            <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
+              {row.rank === 1 && (
+                <Crown
+                  size={12}
+                  color='#d97706'
+                  fill='#fbbf24'
+                  style={{
+                    position: 'absolute',
+                    top: -7,
+                    left: -5,
+                    transform: 'rotate(-20deg)',
+                    pointerEvents: 'none',
+                    zIndex: 1,
+                  }}
+                />
+              )}
+              <Tag
+                size='small'
+                color='grey'
+                type={row.rank <= 3 ? 'solid' : 'light'}
+                style={rankStyle}
+              >
+                #{row.rank}
+              </Tag>
+            </span>
+            <Text strong>{v || '-'}</Text>
+          </Space>
+        );
+      },
     },
     {
       title: '渠道模型名',
@@ -585,17 +659,29 @@ const IntelligenceSetting = () => {
       },
     },
     {
-      title: '综合智力',
+      title: (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <Brain size={14} /> 综合智力
+        </span>
+      ),
       dataIndex: 'intelligence_score',
       render: (v) => Number(v || 0).toFixed(1),
     },
     {
-      title: '代码分',
+      title: (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <Code2 size={14} /> 代码分
+        </span>
+      ),
       dataIndex: 'coding_score',
       render: (v) => Number(v || 0).toFixed(1),
     },
     {
-      title: 'Agent分',
+      title: (
+        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+          <Bot size={14} /> Agent分
+        </span>
+      ),
       dataIndex: 'agentic_score',
       render: (v) => Number(v || 0).toFixed(1),
     },
@@ -683,22 +769,6 @@ const IntelligenceSetting = () => {
             <Button theme='solid' loading={syncing} onClick={handleSyncNow}>
               立即同步
             </Button>
-            <Button
-              type='tertiary'
-              onClick={() => {
-                setManualForm({
-                  model_name: '',
-                  intelligence_score: 0,
-                  coding_score: 0,
-                  agentic_score: 0,
-                  output_speed: 0,
-                  manual_locked: true,
-                });
-                setManualModalOpen(true);
-              }}
-            >
-              添加评分
-            </Button>
             <Button type='tertiary' onClick={() => setSettingsOpen(true)}>
               设置
             </Button>
@@ -739,7 +809,29 @@ const IntelligenceSetting = () => {
         />
 
         <div style={{ marginTop: 20 }}>
-          <Tabs type='line'>
+          <Tabs
+            type='line'
+            tabBarExtraContent={
+              <Button
+                size='small'
+                type='tertiary'
+                icon={<Plus size={14} />}
+                onClick={() => {
+                  setManualForm({
+                    model_name: '',
+                    intelligence_score: 0,
+                    coding_score: 0,
+                    agentic_score: 0,
+                    output_speed: 0,
+                    manual_locked: true,
+                  });
+                  setManualModalOpen(true);
+                }}
+              >
+                添加评分
+              </Button>
+            }
+          >
             <TabPane
               tab={`模型排行 (${rankedModels.length})`}
               itemKey='models'
@@ -1113,18 +1205,20 @@ const IntelligenceSetting = () => {
           <div style={{ width: '100%' }}>
             <Text strong>厂商范围</Text>
             <Select
+              multiple
+              filter
+              showClear
+              placeholder='全部厂商（留空默认）'
               style={{ width: '100%', marginTop: 6 }}
-              optionList={[
-                { value: '', label: '全部厂商（默认）' },
-                ...(status?.creators || []).map((c) => ({
-                  value: c,
-                  label: c,
-                })),
-              ]}
-              value={tagEditForm.creator || ''}
-              onChange={(v) =>
-                setTagEditForm((prev) => ({ ...prev, creator: v || '' }))
-              }
+              optionList={(status?.creators || []).map((c) => ({
+                value: c,
+                label: c,
+              }))}
+              value={parseCreatorList(tagEditForm.creator)}
+              onChange={(vals) => {
+                const arr = Array.isArray(vals) ? vals : [];
+                setTagEditForm((prev) => ({ ...prev, creator: arr.join(',') }));
+              }}
             />
           </div>
         </Space>
