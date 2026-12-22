@@ -6,6 +6,7 @@ import {
   Divider,
   Input,
   InputNumber,
+  Popover,
   Row,
   Select,
   Space,
@@ -401,7 +402,7 @@ const IntelligenceSetting = () => {
 
   const tagColumns = [
     {
-      title: '虚拟标签',
+      title: '模型标签',
       dataIndex: 'tag',
       render: (v, row) => (
         <Tag
@@ -439,16 +440,6 @@ const IntelligenceSetting = () => {
         v ? <Tag color='geekblue'>{v}</Tag> : <Tag color='grey'>全部厂商</Tag>,
     },
     {
-      title: '当前冠军模型',
-      dataIndex: 'winner',
-      render: (v) => (v ? <Text strong>{v}</Text> : <Text type='tertiary'>暂无可用匹配</Text>),
-    },
-    {
-      title: '得分',
-      dataIndex: 'winner_score',
-      render: (v) => (v ? Number(v).toFixed(1) : '-'),
-    },
-    {
       title: '顺延候选队列',
       dataIndex: 'candidates',
       render: (list) =>
@@ -466,12 +457,132 @@ const IntelligenceSetting = () => {
     },
   ];
 
+  const enabledModelSet = React.useMemo(
+    () => new Set(status?.enabled_models || []),
+    [status?.enabled_models]
+  );
+
+  const rankedModels = React.useMemo(() => {
+    const rawList = status?.models || [];
+    const groups = new Map();
+    for (const item of rawList) {
+      const boardKey =
+        item.matched_source_slug ||
+        item.matched_source_name ||
+        `__manual__:${item.model_name}`;
+      const boardName =
+        item.matched_source_name ||
+        item.matched_source_slug ||
+        item.model_name;
+      const isChannelModel = enabledModelSet.has(item.model_name);
+
+      if (!groups.has(boardKey)) {
+        groups.set(boardKey, {
+          key: boardKey,
+          id: item.id,
+          board_name: boardName,
+          intelligence_score: item.intelligence_score || 0,
+          coding_score: item.coding_score || 0,
+          agentic_score: item.agentic_score || 0,
+          source: item.source,
+          manual_locked: Boolean(item.manual_locked),
+          primary_model_name: item.model_name,
+          matched_models: [],
+        });
+      }
+      const g = groups.get(boardKey);
+      if (isChannelModel) {
+        if (!g.matched_models.includes(item.model_name)) {
+          g.matched_models.push(item.model_name);
+        }
+      } else {
+        // Prefer the raw board row as representative for score/id/source
+        g.id = item.id;
+        g.board_name = boardName;
+        g.intelligence_score = item.intelligence_score || 0;
+        g.coding_score = item.coding_score || 0;
+        g.agentic_score = item.agentic_score || 0;
+        g.source = item.source;
+        g.manual_locked = Boolean(item.manual_locked);
+        g.primary_model_name = item.model_name;
+      }
+    }
+    return Array.from(groups.values())
+      .sort((a, b) => {
+        if (b.intelligence_score !== a.intelligence_score) {
+          return b.intelligence_score - a.intelligence_score;
+        }
+        if (b.coding_score !== a.coding_score) {
+          return b.coding_score - a.coding_score;
+        }
+        if (b.agentic_score !== a.agentic_score) {
+          return b.agentic_score - a.agentic_score;
+        }
+        return String(a.board_name).localeCompare(String(b.board_name));
+      })
+      .map((item, idx) => ({ ...item, rank: idx + 1 }));
+  }, [status?.models, enabledModelSet]);
+
   const modelColumns = [
-    { title: '渠道模型名', dataIndex: 'model_name' },
     {
-      title: '匹配榜单名',
-      dataIndex: 'matched_source_name',
-      render: (v) => v || '-',
+      title: '排行榜',
+      dataIndex: 'board_name',
+      render: (v, row) => (
+        <Space size={6}>
+          <Tag
+            size='small'
+            color='grey'
+            type={row.rank <= 3 ? 'solid' : 'light'}
+            style={
+              row.rank <= 3
+                ? { backgroundColor: '#1f2937', color: '#f3f4f6', fontWeight: 600 }
+                : undefined
+            }
+          >
+            #{row.rank}
+          </Tag>
+          <Text strong>{v || '-'}</Text>
+        </Space>
+      ),
+    },
+    {
+      title: '渠道模型名',
+      dataIndex: 'matched_models',
+      render: (list) => {
+        if (!Array.isArray(list) || list.length === 0) {
+          return <Text type='tertiary'>未匹配</Text>;
+        }
+        const first = list[0];
+        const extra = list.length - 1;
+        const popoverContent = (
+          <div style={{ padding: '4px 2px', maxWidth: 360 }}>
+            <div style={{ fontSize: 12, color: 'var(--semi-color-text-2)', marginBottom: 6 }}>
+              已匹配 {list.length} 个渠道模型：
+            </div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              {list.map((m) => (
+                <Tag key={m} color='green' type='light' style={{ alignSelf: 'flex-start' }}>
+                  {m}
+                </Tag>
+              ))}
+            </div>
+          </div>
+        );
+        return (
+          <Popover content={popoverContent} trigger='hover' position='top'>
+            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
+              <Tag color='green' type='light'>
+                {first}
+              </Tag>
+              {extra > 0 && (
+                <Tag color='teal' type='solid'>
+                  +{extra}
+                </Tag>
+              )}
+            </div>
+          </Popover>
+        );
+      },
     },
     {
       title: '综合智力',
@@ -489,22 +600,6 @@ const IntelligenceSetting = () => {
       render: (v) => Number(v || 0).toFixed(1),
     },
     {
-      title: '速度(t/s)',
-      dataIndex: 'output_speed',
-      render: (v) => (v ? Number(v).toFixed(1) : '-'),
-    },
-    {
-      title: '来源',
-      dataIndex: 'source',
-      render: (v, row) => (
-        <Space>
-          <Tag color={row.manual_locked ? 'orange' : 'purple'}>
-            {row.manual_locked ? '手动锁定' : v || 'auto'}
-          </Tag>
-        </Space>
-      ),
-    },
-    {
       title: '操作',
       dataIndex: 'id',
       render: (id, row) => (
@@ -514,11 +609,11 @@ const IntelligenceSetting = () => {
             type='tertiary'
             onClick={() => {
               setManualForm({
-                model_name: row.model_name,
+                model_name: row.matched_models?.[0] || row.primary_model_name,
                 intelligence_score: row.intelligence_score || 0,
                 coding_score: row.coding_score || 0,
                 agentic_score: row.agentic_score || 0,
-                output_speed: row.output_speed || 0,
+                output_speed: 0,
                 manual_locked: true,
               });
               setManualModalOpen(true);
@@ -646,7 +741,7 @@ const IntelligenceSetting = () => {
         <div style={{ marginTop: 20 }}>
           <Tabs type='line'>
             <TabPane
-              tab={`模型排行 (${status?.models?.length || 0})`}
+              tab={`模型排行 (${rankedModels.length})`}
               itemKey='models'
             >
               <Table
@@ -657,9 +752,9 @@ const IntelligenceSetting = () => {
                   pageSizeOpts: [10, 20, 50, 100],
                   onPageSizeChange: (size) => setModelPageSize(size),
                 }}
-                rowKey='id'
+                rowKey='key'
                 columns={modelColumns}
-                dataSource={status?.models || []}
+                dataSource={rankedModels}
                 empty={
                   <Text type='tertiary'>
                     还没有评分数据，点右上角「立即同步」拉取最新榜单

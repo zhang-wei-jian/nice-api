@@ -60,10 +60,11 @@ type IntelligenceStatus struct {
 	LastSyncMsg  string                      `json:"last_sync_msg"`
 	SourceCount  int                         `json:"source_count"`
 	MatchedCount int                         `json:"matched_count"`
-	Tags         []IntelligenceTagResolution `json:"tags"`
-	Creators     []string                    `json:"creators"`
-	Models       []*model.ModelIntelligence  `json:"models"`
-	Logs         []IntelligenceSyncLog       `json:"logs"`
+	Tags            []IntelligenceTagResolution `json:"tags"`
+	Creators        []string                    `json:"creators"`
+	EnabledModels   []string                    `json:"enabled_models"`
+	Models          []*model.ModelIntelligence  `json:"models"`
+	Logs            []IntelligenceSyncLog       `json:"logs"`
 }
 
 type benchModelEntry struct {
@@ -430,6 +431,14 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 		tagResolutions = append(tagResolutions, res)
 	}
 
+	enabledModelList := make([]string, 0, len(enabledAll))
+	for m := range enabledAll {
+		if !tagNames[m] {
+			enabledModelList = append(enabledModelList, m)
+		}
+	}
+	sort.Strings(enabledModelList)
+
 	return &IntelligenceStatus{
 		Enabled:   cfg.Enabled,
 		Source:    cfg.Source,
@@ -445,16 +454,17 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 			MaxFallbackModels: cfg.MaxFallbackModels,
 			PreferSearch:      cfg.PreferSearch,
 		},
-		ReleaseDate:  releaseDate,
-		LastSyncTime: lastSyncTime,
-		LastSyncOk:   lastSyncOk,
-		LastSyncMsg:  lastSyncMsg,
-		SourceCount:  sourceCount,
-		MatchedCount: matchedCount,
-		Tags:         tagResolutions,
-		Creators:     creators,
-		Models:       models,
-		Logs:         logs,
+		ReleaseDate:   releaseDate,
+		LastSyncTime:  lastSyncTime,
+		LastSyncOk:    lastSyncOk,
+		LastSyncMsg:   lastSyncMsg,
+		SourceCount:   sourceCount,
+		MatchedCount:  matchedCount,
+		Tags:          tagResolutions,
+		Creators:      creators,
+		EnabledModels: enabledModelList,
+		Models:        models,
+		Logs:          logs,
 	}
 }
 
