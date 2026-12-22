@@ -14,6 +14,7 @@ import (
 	"strings"
 	"sync"
 	"time"
+	"unicode/utf8"
 
 	"github.com/QuantumNous/new-api/common"
 	"github.com/QuantumNous/new-api/model"
@@ -215,9 +216,17 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 	}
 	cfg := intelligence_setting.GetIntelligenceSetting()
 	preferSearch := cfg.PreferSearch
+	tagNames := make(map[string]bool)
+	for _, r := range intelligence_setting.ParseTagRules(cfg.Tags) {
+		tagNames[r.Tag] = true
+	}
 	candidates := make([]scored, 0)
 	seenModels := make(map[string]bool)
 	for _, item := range items {
+		if tagNames[item.ModelName] {
+			// 虚拟标签名不参与智能路由候选，避免标签自己或者别的标签互相选到
+			continue
+		}
 		if _, exists := enabledModels[item.ModelName]; !exists {
 			continue
 		}
@@ -237,7 +246,7 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 	}
 	// Append unmatched enabled models (matching creatorFilter if set) at the tail as fallback.
 	for modelName := range enabledModels {
-		if seenModels[modelName] {
+		if seenModels[modelName] || tagNames[modelName] {
 			continue
 		}
 		if creatorFilter != "" && !strings.EqualFold(inferCreatorFromModelName(modelName), creatorFilter) {
@@ -264,6 +273,9 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 		}
 		if candidates[i].speed != candidates[j].speed {
 			return candidates[i].speed > candidates[j].speed
+		}
+		if cmp := compareModelVersion(candidates[i].name, candidates[j].name); cmp != 0 {
+			return cmp > 0
 		}
 		return candidates[i].name < candidates[j].name
 	})
@@ -343,6 +355,10 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 	sort.Strings(creators)
 
 	preferSearch := cfg.PreferSearch
+	tagNames := make(map[string]bool)
+	for _, r := range rules {
+		tagNames[r.Tag] = true
+	}
 	tagResolutions := make([]IntelligenceTagResolution, 0, len(rules))
 	for _, r := range rules {
 		type scored struct {
@@ -353,6 +369,9 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 		var list []scored
 		seenModels := make(map[string]bool)
 		for _, item := range models {
+			if tagNames[item.ModelName] {
+				continue
+			}
 			if _, ok := enabledAll[item.ModelName]; !ok {
 				continue
 			}
@@ -367,7 +386,7 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 			list = append(list, scored{name: item.ModelName, score: sc})
 		}
 		for modelName := range enabledAll {
-			if seenModels[modelName] {
+			if seenModels[modelName] || tagNames[modelName] {
 				continue
 			}
 			if creatorFilter != "" && !strings.EqualFold(inferCreatorFromModelName(modelName), creatorFilter) {
@@ -386,6 +405,9 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 					return iSearch
 				}
 				return !iSearch
+			}
+			if cmp := compareModelVersion(list[i].name, list[j].name); cmp != 0 {
+				return cmp > 0
 			}
 			return list[i].name < list[j].name
 		})
@@ -497,8 +519,16 @@ func SyncModelIntelligences(ctx context.Context) (int, int, error) {
 
 	enabledModels := model.GetEnabledModels()
 	excludeKws := intelligence_setting.ParseExcludeKeywords(cfg.ExcludeKeywords)
+	tagNames := make(map[string]bool)
+	for _, r := range intelligence_setting.ParseTagRules(cfg.Tags) {
+		tagNames[r.Tag] = true
+	}
 	matched := 0
 	for _, chModel := range enabledModels {
+		if tagNames[chModel] {
+			// 虚拟标签名本身不参与榜单匹配，避免标签给自己挂上某个榜单模型的分数
+			continue
+		}
 		best, ok := matchChannelModelToEntries(chModel, entries, excludeKws)
 		if !ok {
 			continue
@@ -815,15 +845,60 @@ func inferCreatorFromModelName(name string) string {
 	}
 }
 
+// normalizeModelName lowercases a model name and drops every separator (-, _, space, /, : ...),
+// keeping only letters, digits and '.', e.g. "deepseek-v4.1-flash-1017" -> "deepseekv4.1flash1017".
+func normalizeModelName(s string) string {
+	return nonAlnumRe.ReplaceAllString(strings.ToLower(s), "")
+}
+
+// modelFamilyWord returns the leading model family token, e.g. "gpt" for "gpt-6-sol",
+// "deepseek" for "deepseek-v4.1-flash-1214", "qwen4" for "qwen4-35b-a3b".
+func modelFamilyWord(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	if idx := strings.LastIndex(s, "/"); idx >= 0 && idx < len(s)-1 {
+		s = s[idx+1:]
+	}
+	if idx := strings.Index(s, ":"); idx >= 0 && idx < len(s)-1 {
+		s = s[idx+1:]
+	}
+	if idx := strings.IndexAny(s, "-_. "); idx >= 0 {
+		s = s[:idx]
+	}
+	return s
+}
+
+// charSimilarity returns the Dice coefficient over the character multisets of two normalized names:
+// 2 * sharedCharacters / (len(a) + len(b)).
+func charSimilarity(a, b string) float64 {
+	if a == "" || b == "" {
+		return 0
+	}
+	bag := make(map[rune]int, len(a))
+	for _, r := range a {
+		bag[r]++
+	}
+	shared := 0
+	for _, r := range b {
+		if bag[r] > 0 {
+			bag[r]--
+			shared++
+		}
+	}
+	return 2 * float64(shared) / float64(utf8.RuneCountInString(a)+utf8.RuneCountInString(b))
+}
+
+// matchChannelModelToEntries picks the benchmark entry whose name is most similar to the channel model:
+// both names are split into characters (separators dropped), the entry with the most overlapping
+// characters wins; ties go to the higher benchmark score. Exclude keywords (mini/flash/nano/...)
+// must be present on both sides or neither, and the entry's model family word (gpt/gemini/claude/
+// qwen4/...) must appear in the channel model name.
 func matchChannelModelToEntries(channelModel string, entries []benchModelEntry, excludeKws []string) (benchModelEntry, bool) {
-	chNorm := normalizeTokens(channelModel)
-	if len(chNorm) == 0 {
+	chNorm := normalizeModelName(channelModel)
+	if chNorm == "" {
 		return benchModelEntry{}, false
 	}
-	chVersions := extractVersionTokens(chNorm)
-	chNames := extractNameTokens(chNorm)
 	chLower := strings.ToLower(channelModel)
-	chHasExclude := make(map[string]bool)
+	chHasExclude := make(map[string]bool, len(excludeKws))
 	for _, kw := range excludeKws {
 		if strings.Contains(chLower, kw) {
 			chHasExclude[kw] = true
@@ -831,14 +906,13 @@ func matchChannelModelToEntries(channelModel string, entries []benchModelEntry, 
 	}
 
 	var best benchModelEntry
-	bestScore := 0.0
-
+	bestSim := 0.0
+	found := false
 	for _, e := range entries {
 		srcText := strings.ToLower(e.Name + " " + e.Slug)
 		mismatch := false
 		for _, kw := range excludeKws {
-			srcHas := strings.Contains(srcText, kw)
-			if srcHas != chHasExclude[kw] {
+			if strings.Contains(srcText, kw) != chHasExclude[kw] {
 				mismatch = true
 				break
 			}
@@ -846,125 +920,70 @@ func matchChannelModelToEntries(channelModel string, entries []benchModelEntry, 
 		if mismatch {
 			continue
 		}
-
-		srcTokens := normalizeTokens(e.Slug + " " + e.Name)
-		if len(srcTokens) == 0 {
+		family := modelFamilyWord(e.Slug)
+		if family == "" || !strings.Contains(chNorm, family) {
 			continue
 		}
-
-		// Require exact version match (e.g. "6" != "6.3", "6.1" != "6.2")
-		// AND exact non-version model family/variant tokens (e.g. "astra" != "luna", "sol" != "terra").
-		srcVersions := extractVersionTokens(srcTokens)
-		if !sameStringSlice(chVersions, srcVersions) {
+		sim := charSimilarity(chNorm, normalizeModelName(e.Slug))
+		if sim <= 0 {
 			continue
 		}
-		srcNames := extractNameTokens(srcTokens)
-		if !sameStringSlice(chNames, srcNames) {
-			continue
-		}
-
-		score := 1.0
-		if score > bestScore || (score == bestScore && e.IntelScore > best.IntelScore) {
-			bestScore = score
+		if !found || sim > bestSim || (sim == bestSim && e.IntelScore > best.IntelScore) {
 			best = e
+			bestSim = sim
+			found = true
 		}
 	}
-	return best, bestScore >= 1.0
+	return best, found
 }
 
-func extractNameTokens(tokens []string) []string {
-	out := make([]string, 0, len(tokens))
-	seen := make(map[string]bool)
-	for _, t := range tokens {
-		v := strings.TrimPrefix(t, "v")
-		if v != "" && isVersionNumber(v) {
+// modelVersionNumbers returns the numeric version/date numbers in a model name, in order,
+// e.g. "gpt-6.1-sol" -> [6.1], "deepseek-v4.1-flash-1214" -> [4.1, 1214].
+func modelVersionNumbers(name string) []float64 {
+	s := strings.ToLower(name)
+	out := make([]float64, 0, 2)
+	for i := 0; i < len(s); {
+		if s[i] < '0' || s[i] > '9' {
+			i++
 			continue
 		}
-		if !seen[t] {
-			seen[t] = true
-			out = append(out, t)
+		j := i
+		for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+			j++
 		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-// extractVersionTokens returns all numeric version tokens (e.g. "6", "6.3", "5.5", "4.1").
-// Pure numeric tokens or "v" + numeric tokens are treated as version identifiers.
-func extractVersionTokens(tokens []string) []string {
-	out := make([]string, 0, 2)
-	seen := make(map[string]bool)
-	for _, t := range tokens {
-		v := strings.TrimPrefix(t, "v")
-		if v == "" || !isVersionNumber(v) {
-			continue
+		if j+1 < len(s) && s[j] == '.' && s[j+1] >= '0' && s[j+1] <= '9' {
+			j++
+			for j < len(s) && s[j] >= '0' && s[j] <= '9' {
+				j++
+			}
 		}
-		if !seen[v] {
-			seen[v] = true
+		if v, err := strconv.ParseFloat(s[i:j], 64); err == nil {
 			out = append(out, v)
 		}
-	}
-	sort.Strings(out)
-	return out
-}
-
-func isVersionNumber(s string) bool {
-	hasDigit := false
-	for _, r := range s {
-		if r >= '0' && r <= '9' {
-			hasDigit = true
-		} else if r == '.' {
-			continue
-		} else {
-			return false
-		}
-	}
-	return hasDigit && !strings.HasPrefix(s, ".") && !strings.HasSuffix(s, ".")
-}
-
-func sameStringSlice(a, b []string) bool {
-	if len(a) != len(b) {
-		return false
-	}
-	for i := range a {
-		if a[i] != b[i] {
-			return false
-		}
-	}
-	return true
-}
-
-func normalizeTokens(s string) []string {
-	s = strings.ToLower(s)
-	if idx := strings.LastIndex(s, "/"); idx >= 0 && idx < len(s)-1 {
-		s = s[idx+1:]
-	}
-	s = nonAlnumRe.ReplaceAllString(s, " ")
-	parts := strings.Fields(s)
-	seen := make(map[string]bool, len(parts))
-	out := make([]string, 0, len(parts))
-	for _, p := range parts {
-		if len(p) == 8 && isAllDigits(p) {
-			continue
-		}
-		if p == "preview" || p == "latest" || p == "instruct" || p == "max" || p == "high" || p == "medium" || p == "low" || p == "search" {
-			continue
-		}
-		if !seen[p] {
-			seen[p] = true
-			out = append(out, p)
-		}
+		i = j
 	}
 	return out
 }
 
-func isAllDigits(s string) bool {
-	for _, r := range s {
-		if r < '0' || r > '9' {
-			return false
+// compareModelVersion returns >0 if a has the larger version numbers than b, <0 if smaller, 0 if equal.
+func compareModelVersion(a, b string) int {
+	va := modelVersionNumbers(a)
+	vb := modelVersionNumbers(b)
+	for i := 0; i < len(va) || i < len(vb); i++ {
+		if i >= len(va) {
+			return -1
+		}
+		if i >= len(vb) {
+			return 1
+		}
+		if va[i] != vb[i] {
+			if va[i] > vb[i] {
+				return 1
+			}
+			return -1
 		}
 	}
-	return len(s) > 0
+	return 0
 }
 
 func round1(f float64) float64 {
