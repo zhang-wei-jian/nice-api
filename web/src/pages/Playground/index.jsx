@@ -58,7 +58,6 @@ import {
   OptimizedMessageActions,
 } from '../../components/playground/OptimizedComponents';
 import ChatArea from '../../components/playground/ChatArea';
-import FloatingButtons from '../../components/playground/FloatingButtons';
 import { PlaygroundProvider } from '../../contexts/PlaygroundContext';
 
 // 生成头像
@@ -465,8 +464,8 @@ const Playground = () => {
       <div className='h-full'>
         <Layout className='h-full bg-transparent flex flex-col md:flex-row'>
           <Layout.Content className='relative flex-1 overflow-hidden'>
-            <div className='overflow-hidden flex flex-col lg:flex-row h-[calc(100vh-60px)] mt-[60px]'>
-              <div className='flex-1 flex flex-col'>
+            <div className='overflow-hidden flex flex-col lg:flex-row h-[calc(100dvh-60px)] mt-[60px]'>
+              <div className='flex-1 flex flex-col min-h-0'>
                 <ChatArea
                   chatRef={chatRef}
                   message={message}
@@ -504,7 +503,10 @@ const Playground = () => {
 
             {/* 调试面板 - 移动端覆盖层 */}
             {showDebugPanel && isMobile && (
-              <div className='fixed top-0 left-0 right-0 bottom-0 z-[1000] bg-white overflow-auto shadow-lg'>
+              <div
+                className='fixed top-0 left-0 right-0 bottom-0 z-[1000] overflow-auto shadow-lg'
+                style={{ background: 'var(--semi-color-bg-0)' }}
+              >
                 <OptimizedDebugPanel
                   debugData={debugData}
                   activeDebugTab={activeDebugTab}
@@ -517,14 +519,18 @@ const Playground = () => {
               </div>
             )}
 
-            {/* 浮动按钮 */}
-            <FloatingButtons
-              styleState={styleState}
-              showSettings={showSettings}
-              showDebugPanel={showDebugPanel}
-              onToggleSettings={() => setShowSettings(!showSettings)}
-              onToggleDebugPanel={() => setShowDebugPanel(!showDebugPanel)}
-            />
+            {/* 移动端点击遮罩关闭运行设置 */}
+            {isMobile && showSettings && (
+              <div
+                onClick={() => setShowSettings(false)}
+                style={{
+                  position: 'fixed',
+                  inset: 0,
+                  zIndex: 999,
+                  background: 'rgba(0, 0, 0, 0.32)',
+                }}
+              />
+            )}
           </Layout.Content>
 
           <aside

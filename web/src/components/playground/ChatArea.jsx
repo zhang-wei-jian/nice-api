@@ -35,6 +35,7 @@ const AISTUDIO_CSS = `
   display: flex;
   flex-direction: column;
   height: calc(100vh - 60px);
+  height: calc(100dvh - 60px);
   width: 100%;
   overflow: hidden;
   background: var(--semi-color-bg-0);
@@ -136,6 +137,12 @@ const AISTUDIO_CSS = `
 .ais-turn:focus-within .ais-turn-actions {
   opacity: 1;
   pointer-events: auto;
+}
+@media (hover: none) {
+  .ais-turn-actions {
+    opacity: 1;
+    pointer-events: auto;
+  }
 }
 .ais-turn-body {
   width: 100%;
@@ -454,17 +461,43 @@ const AISTUDIO_CSS = `
   transform: scale(0.95);
 }
 @media (max-width: 768px) {
+  .ais-toolbar {
+    height: 44px;
+    padding: 0 12px;
+  }
+  .ais-toolbar-title {
+    font-size: 15px;
+  }
+  .ais-scroller {
+    padding-top: 8px;
+  }
   .ais-session-content {
     padding: 0 10px 20px;
   }
+  .ais-turn {
+    padding: 8px 10px 12px;
+  }
   .ais-prompt-wrap {
-    padding: 0 10px 10px;
+    padding: 0 10px max(10px, env(safe-area-inset-bottom));
+  }
+  .ais-prompt-top {
+    margin-bottom: 4px;
+  }
+  .ais-model-pill.semi-select {
+    max-width: 100%;
+  }
+  .ais-textarea {
+    font-size: 16px;
   }
   .ais-zero {
-    padding: 24px 16px 36px;
+    padding: 20px 14px 28px;
   }
   .ais-zero h3 {
     font-size: 22px;
+  }
+  .ais-starters {
+    flex-direction: column;
+    align-items: flex-start;
   }
 }
 `;
@@ -583,48 +616,46 @@ const ChatArea = ({
     <div className='ais-root'>
       <style>{AISTUDIO_CSS}</style>
 
-      {/* 顶部工具栏 - 1:1 PlaygroundToolbar */}
-      {!styleState.isMobile && (
-        <header className='ais-toolbar'>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-            <h1 className='ais-toolbar-title'>{t('AI 对话')}</h1>
-          </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
-            {message.length > 0 && (
-              <Tooltip content={t('清空对话')}>
-                <Button
-                  icon={<RotateCcw size={14} />}
-                  onClick={onClearMessages}
-                  theme='borderless'
-                  type='tertiary'
-                  size='small'
-                  className='!rounded-lg'
-                />
-              </Tooltip>
-            )}
-            <Button
-              icon={<Bug size={14} />}
-              onClick={onToggleDebugPanel}
-              theme={showDebugPanel ? 'light' : 'borderless'}
-              type={showDebugPanel ? 'primary' : 'tertiary'}
-              size='small'
-              className='!rounded-lg'
-            >
-              {showDebugPanel ? t('隐藏调试') : t('调试')}
-            </Button>
-            <Button
-              icon={<SlidersHorizontal size={14} />}
-              onClick={onToggleSettings}
-              theme={showSettings ? 'light' : 'borderless'}
-              type={showSettings ? 'primary' : 'tertiary'}
-              size='small'
-              className='!rounded-lg'
-            >
-              {showSettings ? t('收起设置') : t('运行设置')}
-            </Button>
-          </div>
-        </header>
-      )}
+      {/* 顶部工具栏 - 1:1 PlaygroundToolbar（桌面与移动端共用，移动端精简文字） */}
+      <header className='ais-toolbar'>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
+          <h1 className='ais-toolbar-title'>{t('AI 对话')}</h1>
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+          {message.length > 0 && (
+            <Tooltip content={t('清空对话')}>
+              <Button
+                icon={<RotateCcw size={14} />}
+                onClick={onClearMessages}
+                theme='borderless'
+                type='tertiary'
+                size='small'
+                className='!rounded-lg'
+              />
+            </Tooltip>
+          )}
+          <Button
+            icon={<Bug size={14} />}
+            onClick={onToggleDebugPanel}
+            theme={showDebugPanel ? 'light' : 'borderless'}
+            type={showDebugPanel ? 'primary' : 'tertiary'}
+            size='small'
+            className='!rounded-lg'
+          >
+            {!styleState.isMobile && (showDebugPanel ? t('隐藏调试') : t('调试'))}
+          </Button>
+          <Button
+            icon={<SlidersHorizontal size={14} />}
+            onClick={onToggleSettings}
+            theme={showSettings ? 'light' : 'borderless'}
+            type={showSettings ? 'primary' : 'tertiary'}
+            size='small'
+            className='!rounded-lg'
+          >
+            {!styleState.isMobile && (showSettings ? t('收起设置') : t('运行设置'))}
+          </Button>
+        </div>
+      </header>
 
       {/* 对话流 - 1:1 ChatSession + ChatTurn */}
       <div className='ais-session'>

@@ -222,15 +222,18 @@ const MessageContent = ({
       finalDisplayableFinalContent.trim() === '')
   ) {
     return (
-      <div
-        className={`${className} flex items-center gap-2 sm:gap-4 bg-gradient-to-r from-purple-50 to-indigo-50`}
-      >
-        <div className='w-5 h-5 rounded-full bg-gradient-to-br from-purple-500 to-indigo-600 flex items-center justify-center shadow-lg'>
-          <Loader2
-            className='animate-spin text-white'
-            size={styleState.isMobile ? 16 : 20}
-          />
-        </div>
+      <div className={`${className} flex items-center gap-2 py-1`}>
+        <Loader2
+          className='animate-spin'
+          style={{ color: '#2483e2' }}
+          size={16}
+        />
+        <Typography.Text
+          type='tertiary'
+          style={{ fontSize: 13 }}
+        >
+          {t('思考中...')}
+        </Typography.Text>
       </div>
     );
   }
@@ -344,14 +347,10 @@ const MessageContent = ({
                   textContent.text &&
                   typeof textContent.text === 'string' &&
                   textContent.text.trim() !== '' && (
-                    <div
-                      className={`prose prose-xs sm:prose-sm prose-gray max-w-none overflow-x-auto text-xs sm:text-sm ${message.role === 'user' ? 'user-message' : ''}`}
-                    >
+                    <div className='prose prose-xs sm:prose-sm max-w-none overflow-x-auto text-xs sm:text-sm'>
                       <MarkdownRenderer
                         content={textContent.text}
-                        className={
-                          message.role === 'user' ? 'user-message' : ''
-                        }
+                        className=''
                         animated={false}
                         previousContentLength={0}
                       />
@@ -398,12 +397,10 @@ const MessageContent = ({
               }
             } else {
               return (
-                <div
-                  className={`prose prose-xs sm:prose-sm prose-gray max-w-none overflow-x-auto text-xs sm:text-sm ${message.role === 'user' ? 'user-message' : ''}`}
-                >
+                <div className='prose prose-xs sm:prose-sm max-w-none overflow-x-auto text-xs sm:text-sm'>
                   <MarkdownRenderer
                     content={message.content}
-                    className={message.role === 'user' ? 'user-message' : ''}
+                    className=''
                     animated={false}
                     previousContentLength={0}
                   />
