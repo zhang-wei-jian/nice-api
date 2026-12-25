@@ -1,5 +1,10 @@
 # Changelog
 
+## [main] - 2026-12-25
+
+### 问题修复
+- **修复普通管理员新建渠道时「获取模型列表」报权限错误**：移除 `router/api-router.go` 中 `POST /api/channel/fetch_models` 多余的 `middleware.RootAuth()`，与同路由组 `/channel` 的 `AdminAuth()`（含 `GET /fetch_models/:id`、新建/编辑渠道）保持一致，普通用户仍被 `AdminAuth()` 拦截。
+
 ## [main] - 2026-12-22
 
 ### 智能路由：模型匹配与候选排序修正
