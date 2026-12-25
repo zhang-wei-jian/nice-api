@@ -455,55 +455,24 @@ const Playground = () => {
     onPasteImage: handlePasteImage,
     imageUrls: inputs.imageUrls || [],
     imageEnabled: inputs.imageEnabled || false,
+    models: models || [],
+    selectedModel: inputs.model,
+    onModelChange: (value) => handleInputChange('model', value),
   };
 
   return (
     <PlaygroundProvider value={playgroundContextValue}>
       <div className='h-full'>
         <Layout className='h-full bg-transparent flex flex-col md:flex-row'>
-          {(showSettings || !isMobile) && (
-            <Layout.Sider
-              className={`
-              bg-transparent border-r-0 flex-shrink-0 overflow-auto mt-[60px]
-              ${
-                isMobile
-                  ? 'fixed top-0 left-0 right-0 bottom-0 z-[1000] w-full h-auto bg-white shadow-lg'
-                  : 'relative z-[1] w-80 h-[calc(100vh-66px)]'
-              }
-            `}
-              width={isMobile ? '100%' : 320}
-            >
-              <OptimizedSettingsPanel
-                inputs={inputs}
-                parameterEnabled={parameterEnabled}
-                models={models}
-                groups={groups}
-                styleState={styleState}
-                showSettings={showSettings}
-                showDebugPanel={showDebugPanel}
-                customRequestMode={customRequestMode}
-                customRequestBody={customRequestBody}
-                onInputChange={handleInputChange}
-                onParameterToggle={handleParameterToggle}
-                onCloseSettings={() => setShowSettings(false)}
-                onConfigImport={handleConfigImport}
-                onConfigReset={handleConfigReset}
-                onCustomRequestModeChange={setCustomRequestMode}
-                onCustomRequestBodyChange={setCustomRequestBody}
-                previewPayload={previewPayload}
-                messages={message}
-              />
-            </Layout.Sider>
-          )}
-
           <Layout.Content className='relative flex-1 overflow-hidden'>
-            <div className='overflow-hidden flex flex-col lg:flex-row h-[calc(100vh-66px)] mt-[60px]'>
+            <div className='overflow-hidden flex flex-col lg:flex-row h-[calc(100vh-60px)] mt-[60px]'>
               <div className='flex-1 flex flex-col'>
                 <ChatArea
                   chatRef={chatRef}
                   message={message}
                   inputs={inputs}
                   styleState={styleState}
+                  showSettings={showSettings}
                   showDebugPanel={showDebugPanel}
                   roleInfo={roleInfo}
                   onMessageSend={onMessageSend}
@@ -512,6 +481,7 @@ const Playground = () => {
                   onMessageDelete={messageActions.handleMessageDelete}
                   onStopGenerator={onStopGenerator}
                   onClearMessages={handleClearMessages}
+                  onToggleSettings={() => setShowSettings(!showSettings)}
                   onToggleDebugPanel={() => setShowDebugPanel(!showDebugPanel)}
                   renderCustomChatContent={renderCustomChatContent}
                   renderChatBoxAction={renderChatBoxAction}
@@ -556,6 +526,36 @@ const Playground = () => {
               onToggleDebugPanel={() => setShowDebugPanel(!showDebugPanel)}
             />
           </Layout.Content>
+
+          <aside
+            className={`ais-run-settings${showSettings ? ' expanded' : ''}${
+              isMobile ? ' narrow' : ''
+            }`}
+            aria-hidden={!showSettings}
+          >
+            <div className='ais-run-settings-inner'>
+              <OptimizedSettingsPanel
+                inputs={inputs}
+                parameterEnabled={parameterEnabled}
+                models={models}
+                groups={groups}
+                styleState={styleState}
+                showSettings={showSettings}
+                showDebugPanel={showDebugPanel}
+                customRequestMode={customRequestMode}
+                customRequestBody={customRequestBody}
+                onInputChange={handleInputChange}
+                onParameterToggle={handleParameterToggle}
+                onCloseSettings={() => setShowSettings(false)}
+                onConfigImport={handleConfigImport}
+                onConfigReset={handleConfigReset}
+                onCustomRequestModeChange={setCustomRequestMode}
+                onCustomRequestBodyChange={setCustomRequestBody}
+                previewPayload={previewPayload}
+                messages={message}
+              />
+            </div>
+          </aside>
         </Layout>
       </div>
     </PlaygroundProvider>

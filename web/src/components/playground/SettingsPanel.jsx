@@ -19,7 +19,7 @@ For commercial licensing, please contact support@quantumnous.com
 
 import React from 'react';
 import { Card, Select, Typography, Button, Switch } from '@douyinfe/semi-ui';
-import { Sparkles, Users, ToggleLeft, X, Settings } from 'lucide-react';
+import { Sparkles, Users, ToggleLeft, X } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { renderGroupOption, selectFilter } from '../../helpers';
 import ParameterControl from './ParameterControl';
@@ -58,27 +58,41 @@ const SettingsPanel = ({
 
   return (
     <Card
-      className='h-full flex flex-col'
+      className='h-full flex flex-col !rounded-none'
       bordered={false}
       bodyStyle={{
-        padding: styleState.isMobile ? '16px' : '24px',
+        padding: styleState.isMobile ? '12px 16px' : '0 16px 16px',
         height: '100%',
         display: 'flex',
         flexDirection: 'column',
+        background: 'var(--semi-color-bg-0)',
       }}
     >
-      {/* 标题区域 - 与调试面板保持一致 */}
-      <div className='flex items-center justify-between mb-6 flex-shrink-0'>
-        <div className='flex items-center'>
-          <div className='w-10 h-10 rounded-full bg-gradient-to-r from-purple-500 to-pink-500 flex items-center justify-center mr-3'>
-            <Settings size={20} className='text-white' />
-          </div>
-          <Typography.Title heading={5} className='mb-0'>
-            {t('模型配置')}
-          </Typography.Title>
-        </div>
+      {/* 标题区域 - 参考 AI Studio RunSettingsFrame */}
+      <div
+        className='flex items-center justify-between flex-shrink-0 mb-3'
+        style={{
+          height: 48,
+          borderBottom: '1px solid var(--semi-color-border)',
+          marginLeft: -16,
+          marginRight: -16,
+          paddingLeft: 16,
+          paddingRight: 10,
+        }}
+      >
+        <Typography.Text
+          style={{
+            margin: 0,
+            fontSize: 12,
+            fontWeight: 500,
+            lineHeight: '18px',
+            color: 'var(--semi-color-text-1)',
+          }}
+        >
+          {t('运行设置')}
+        </Typography.Text>
 
-        {styleState.isMobile && onCloseSettings && (
+        {onCloseSettings && (
           <Button
             icon={<X size={16} />}
             onClick={onCloseSettings}

@@ -18,13 +18,20 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import React, { useRef, useEffect, useCallback } from 'react';
-import { Toast } from '@douyinfe/semi-ui';
+import { Toast, Select } from '@douyinfe/semi-ui';
 import { useTranslation } from 'react-i18next';
+import { selectFilter } from '../../helpers';
 import { usePlayground } from '../../contexts/PlaygroundContext';
 
 const CustomInputRender = (props) => {
   const { t } = useTranslation();
-  const { onPasteImage, imageEnabled } = usePlayground();
+  const {
+    onPasteImage,
+    imageEnabled,
+    models,
+    selectedModel,
+    onModelChange,
+  } = usePlayground();
   const { detailProps } = props;
   const { clearContextNode, uploadNode, inputNode, sendNode, onClick } =
     detailProps;
@@ -105,7 +112,7 @@ const CustomInputRender = (props) => {
   // 清空按钮
   const styledClearNode = clearContextNode
     ? React.cloneElement(clearContextNode, {
-        className: `!rounded-full !bg-gray-100 hover:!bg-red-500 hover:!text-white flex-shrink-0 transition-all ${clearContextNode.props.className || ''}`,
+        className: `!rounded-full hover:!bg-red-500/10 hover:!text-red-500 flex-shrink-0 transition-all ${clearContextNode.props.className || ''}`,
         style: {
           ...clearContextNode.props.style,
           width: '32px',
@@ -115,13 +122,15 @@ const CustomInputRender = (props) => {
           display: 'flex',
           alignItems: 'center',
           justifyContent: 'center',
+          background: 'transparent',
+          color: 'var(--semi-color-text-2)',
         },
       })
     : null;
 
   // 发送按钮
   const styledSendNode = React.cloneElement(sendNode, {
-    className: `!rounded-full !bg-purple-500 hover:!bg-purple-600 flex-shrink-0 transition-all ${sendNode.props.className || ''}`,
+    className: `!rounded-full flex-shrink-0 transition-all ${sendNode.props.className || ''}`,
     style: {
       ...sendNode.props.style,
       width: '32px',
@@ -131,22 +140,50 @@ const CustomInputRender = (props) => {
       display: 'flex',
       alignItems: 'center',
       justifyContent: 'center',
+      background: 'var(--semi-color-text-0)',
+      color: 'var(--semi-color-bg-0)',
     },
   });
 
   return (
-    <div className='p-2 sm:p-4' ref={containerRef}>
+    <div className='px-2 pb-3 pt-1 sm:px-4 sm:pb-4' ref={containerRef}>
       <div
-        className='flex items-center gap-2 sm:gap-3 p-2 bg-gray-50 rounded-xl sm:rounded-2xl shadow-sm hover:shadow-md transition-shadow'
-        style={{ border: '1px solid var(--semi-color-border)' }}
+        className='flex flex-col gap-1.5 px-3 py-2.5 rounded-[20px] transition-shadow'
+        style={{
+          border: '1px solid var(--semi-color-border)',
+          background: 'var(--semi-color-bg-1)',
+          boxShadow:
+            '0 2px 6px rgba(27, 27, 30, 0.05), 0 0 1px rgba(27, 27, 30, 0.08)',
+        }}
         onClick={onClick}
         title={t('支持 Ctrl+V 粘贴图片')}
       >
-        {/* 清空对话按钮 - 左边 */}
-        {styledClearNode}
-        <div className='flex-1'>{inputNode}</div>
-        {/* 发送按钮 - 右边 */}
-        {styledSendNode}
+        <div
+          className='flex justify-end'
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Select
+            size='small'
+            filter={selectFilter}
+            position='topRight'
+            placeholder={t('请选择模型')}
+            value={selectedModel}
+            optionList={models || []}
+            onChange={(value) => onModelChange && onModelChange(value)}
+            style={{
+              width: 220,
+              maxWidth: '100%',
+              borderRadius: 999,
+            }}
+          />
+        </div>
+        <div className='flex items-center gap-2'>
+          {/* 清空对话按钮 - 左边 */}
+          {styledClearNode}
+          <div className='flex-1'>{inputNode}</div>
+          {/* 发送按钮 - 右边 */}
+          {styledSendNode}
+        </div>
       </div>
     </div>
   );

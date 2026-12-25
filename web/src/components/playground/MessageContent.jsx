@@ -104,8 +104,18 @@ const MessageContent = ({
     }
 
     return (
-      <div className={`${className}`}>
-        <Typography.Text className='text-white'>{errorText}</Typography.Text>
+      <div
+        className={`${className}`}
+        style={{
+          padding: '10px 12px',
+          borderRadius: 10,
+          border: '1px solid rgba(239, 68, 68, 0.35)',
+          background: 'rgba(239, 68, 68, 0.08)',
+        }}
+      >
+        <Typography.Text style={{ color: 'var(--semi-color-danger)' }}>
+          {errorText}
+        </Typography.Text>
       </div>
     );
   }

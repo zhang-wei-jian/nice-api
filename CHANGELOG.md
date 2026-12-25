@@ -2,6 +2,13 @@
 
 ## [main] - 2026-12-25
 
+### 界面优化
+- **操练场（Playground）布局与交互改版**：
+  - `PageLayout.jsx` 隐藏 `/console/playground` 底部版权栏，锁定一屏高度无多余外层滚动；
+  - 借鉴 `AIStudio2API` 风格重写中间对话区（`ChatArea.jsx`）：去除 Semi `<Chat>` 气泡嵌套，改为居中限宽 `1000px` 的通栏文档式轮次排版（悬停显示边框与操作胶囊）、48px 极简顶部工具栏、空状态交错上浮动画与悬停霓虹流光边框、圆角 `12px` 悬浮输入框（模型选择器移至输入框外右上角）；
+  - 右侧「运行设置」（`SettingsPanel.jsx`、`Playground/index.jsx`）默认折叠收起，改为常驻 DOM 的 `width/opacity` 平滑伸缩侧边栏；
+  - 「思考过程」（`ThinkingContent.jsx`）改用克制细边框卡片，并改为常驻 DOM + `grid-template-rows` 平滑展开/收起过渡；修复错误消息浅底白字不可见问题（`MessageContent.jsx`）。
+
 ### 问题修复
 - **修复普通管理员新建渠道时「获取模型列表」报权限错误**：移除 `router/api-router.go` 中 `POST /api/channel/fetch_models` 多余的 `middleware.RootAuth()`，与同路由组 `/channel` 的 `AdminAuth()`（含 `GET /fetch_models/:id`、新建/编辑渠道）保持一致，普通用户仍被 `AdminAuth()` 拦截。
 
