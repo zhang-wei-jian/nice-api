@@ -95,6 +95,8 @@ const Playground = () => {
     groups,
     status,
     message,
+    sessions,
+    activeSessionId,
     debugData,
     activeDebugTab,
     previewPayload,
@@ -106,6 +108,10 @@ const Playground = () => {
     saveMessagesImmediately,
     handleConfigImport,
     handleConfigReset,
+    handleNewSession,
+    handleSelectSession,
+    handleDeleteSession,
+    handleClearAllSessions,
     setShowSettings,
     setModels,
     setGroups,
@@ -469,6 +475,8 @@ const Playground = () => {
                 <ChatArea
                   chatRef={chatRef}
                   message={message}
+                  sessions={sessions}
+                  activeSessionId={activeSessionId}
                   inputs={inputs}
                   styleState={styleState}
                   showSettings={showSettings}
@@ -480,6 +488,10 @@ const Playground = () => {
                   onMessageDelete={messageActions.handleMessageDelete}
                   onStopGenerator={onStopGenerator}
                   onClearMessages={handleClearMessages}
+                  onNewSession={handleNewSession}
+                  onSelectSession={handleSelectSession}
+                  onDeleteSession={handleDeleteSession}
+                  onClearAllSessions={handleClearAllSessions}
                   onToggleSettings={() => setShowSettings(!showSettings)}
                   onToggleDebugPanel={() => setShowDebugPanel(!showDebugPanel)}
                   renderCustomChatContent={renderCustomChatContent}

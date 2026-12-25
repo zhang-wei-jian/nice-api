@@ -18,13 +18,16 @@ For commercial licensing, please contact support@quantumnous.com
 */
 
 import React, { useState, useRef, useEffect, useCallback } from 'react';
-import { Button, Select, Toast, Tooltip } from '@douyinfe/semi-ui';
+import { Button, Popover, Select, Toast, Tooltip } from '@douyinfe/semi-ui';
 import {
   ArrowUp,
   Bug,
+  History,
+  MessageSquarePlus,
   RotateCcw,
   SlidersHorizontal,
   Square,
+  Trash2,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { selectFilter } from '../../helpers';
@@ -508,8 +511,25 @@ const STARTERS = [
   '帮我润色一段产品更新公告',
 ];
 
+const formatSessionTime = (iso) => {
+  if (!iso) return '';
+  try {
+    const d = new Date(iso);
+    const diffMin = Math.floor((Date.now() - d.getTime()) / 60000);
+    if (diffMin < 1) return '刚刚';
+    if (diffMin < 60) return `${diffMin} 分钟前`;
+    const diffH = Math.floor(diffMin / 60);
+    if (diffH < 24) return `${diffH} 小时前`;
+    return d.toLocaleDateString();
+  } catch {
+    return '';
+  }
+};
+
 const ChatArea = ({
   message,
+  sessions = [],
+  activeSessionId,
   inputs,
   styleState,
   showSettings,
@@ -517,6 +537,10 @@ const ChatArea = ({
   onMessageSend,
   onStopGenerator,
   onClearMessages,
+  onNewSession,
+  onSelectSession,
+  onDeleteSession,
+  onClearAllSessions,
   onToggleSettings,
   onToggleDebugPanel,
   renderCustomChatContent,
@@ -526,6 +550,7 @@ const ChatArea = ({
   const { onPasteImage, imageEnabled, models, selectedModel, onModelChange } =
     usePlayground();
   const [draft, setDraft] = useState('');
+  const [historyOpen, setHistoryOpen] = useState(false);
   const scrollerRef = useRef(null);
   const textareaRef = useRef(null);
   const detachedRef = useRef(false);
@@ -616,17 +641,184 @@ const ChatArea = ({
     <div className='ais-root'>
       <style>{AISTUDIO_CSS}</style>
 
-      {/* 顶部工具栏 - 1:1 PlaygroundToolbar（桌面与移动端共用，移动端精简文字） */}
+      {/* 顶部工具栏 - 1:1 PlaygroundToolbar（桌面与移动端共用，左上角放历史记录/新对话，右上角放调试/设置） */}
       <header className='ais-toolbar'>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-          <h1 className='ais-toolbar-title'>{t('AI 对话')}</h1>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, minWidth: 0 }}>
+          <Popover
+            trigger='click'
+            position='bottomLeft'
+            visible={historyOpen}
+            onVisibleChange={setHistoryOpen}
+            content={
+              <div
+                style={{
+                  width: styleState.isMobile ? 280 : 320,
+                  maxHeight: 420,
+                  display: 'flex',
+                  flexDirection: 'column',
+                }}
+              >
+                <div
+                  style={{
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'space-between',
+                    padding: '10px 12px 8px',
+                    borderBottom: '1px solid var(--semi-color-border)',
+                  }}
+                >
+                  <span
+                    style={{
+                      fontSize: 13,
+                      fontWeight: 500,
+                      color: 'var(--semi-color-text-0)',
+                    }}
+                  >
+                    历史记录 ({sessions.length})
+                  </span>
+                  {sessions.length > 0 && onClearAllSessions && (
+                    <Button
+                      size='small'
+                      theme='borderless'
+                      type='danger'
+                      onClick={() => {
+                        onClearAllSessions();
+                        setHistoryOpen(false);
+                      }}
+                    >
+                      清空全部
+                    </Button>
+                  )}
+                </div>
+                <div
+                  style={{
+                    overflowY: 'auto',
+                    padding: 6,
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: 4,
+                  }}
+                >
+                  {sessions.length === 0 ? (
+                    <div
+                      style={{
+                        padding: '24px 12px',
+                        textAlign: 'center',
+                        fontSize: 12,
+                        color: 'var(--semi-color-text-2)',
+                      }}
+                    >
+                      暂无本地历史对话
+                    </div>
+                  ) : (
+                    sessions.map((s) => {
+                      const isActive = s.id === activeSessionId;
+                      return (
+                        <div
+                          key={s.id}
+                          onClick={() => {
+                            if (onSelectSession) onSelectSession(s.id);
+                            setHistoryOpen(false);
+                          }}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            justifyContent: 'space-between',
+                            gap: 8,
+                            padding: '8px 10px',
+                            borderRadius: 10,
+                            cursor: 'pointer',
+                            background: isActive
+                              ? 'var(--semi-color-fill-1)'
+                              : 'transparent',
+                            border: isActive
+                              ? '1px solid var(--semi-color-border)'
+                              : '1px solid transparent',
+                          }}
+                        >
+                          <div style={{ minWidth: 0, flex: 1 }}>
+                            <div
+                              style={{
+                                fontSize: 13,
+                                fontWeight: isActive ? 500 : 400,
+                                color: 'var(--semi-color-text-0)',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {s.title || '新对话'}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 11,
+                                color: 'var(--semi-color-text-2)',
+                                marginTop: 2,
+                                display: 'flex',
+                                gap: 6,
+                              }}
+                            >
+                              {s.model && <span>{s.model}</span>}
+                              <span>{formatSessionTime(s.updatedAt)}</span>
+                            </div>
+                          </div>
+                          {onDeleteSession && (
+                            <Button
+                              size='small'
+                              theme='borderless'
+                              type='tertiary'
+                              icon={<Trash2 size={13} />}
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onDeleteSession(s.id);
+                              }}
+                            />
+                          )}
+                        </div>
+                      );
+                    })
+                  )}
+                </div>
+              </div>
+            }
+          >
+            <span style={{ display: 'inline-flex' }}>
+              <Tooltip content={t('历史记录')}>
+                <Button
+                  icon={<History size={14} />}
+                  theme={historyOpen ? 'light' : 'borderless'}
+                  type={historyOpen ? 'primary' : 'tertiary'}
+                  size='small'
+                  className='!rounded-lg'
+                >
+                  {!styleState.isMobile && t('历史记录')}
+                </Button>
+              </Tooltip>
+            </span>
+          </Popover>
+          {onNewSession && (
+            <Tooltip content={t('新对话')}>
+              <Button
+                icon={<MessageSquarePlus size={14} />}
+                onClick={onNewSession}
+                disabled={isGenerating || message.length === 0}
+                theme='borderless'
+                type='tertiary'
+                size='small'
+                className='!rounded-lg'
+              >
+                {!styleState.isMobile && t('新对话')}
+              </Button>
+            </Tooltip>
+          )}
         </div>
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           {message.length > 0 && (
-            <Tooltip content={t('清空对话')}>
+            <Tooltip content={t('清空当前对话')}>
               <Button
                 icon={<RotateCcw size={14} />}
                 onClick={onClearMessages}
+                disabled={isGenerating}
                 theme='borderless'
                 type='tertiary'
                 size='small'

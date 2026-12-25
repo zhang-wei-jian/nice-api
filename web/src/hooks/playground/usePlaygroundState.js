@@ -31,36 +31,75 @@ import {
   saveConfig,
   loadMessages,
   saveMessages,
+  loadSessions,
+  saveSessions,
+  loadActiveSessionId,
+  saveActiveSessionId,
+  extractSessionTitle,
 } from '../../components/playground/configStorage';
 import { processIncompleteThinkTags } from '../../helpers';
+
+const createSessionId = () =>
+  `sess_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+
+const isOldChineseDefault = (loaded) => {
+  if (!Array.isArray(loaded) || loaded.length !== 2) return false;
+  if (loaded[0]?.id !== '2' || loaded[1]?.id !== '3') return false;
+  return (
+    loaded[0]?.content === '你好' ||
+    loaded[1]?.content === '你好，请问有什么可以帮助您的吗？' ||
+    loaded[1]?.content === '你好！很高兴见到你。有什么我可以帮助你的吗？'
+  );
+};
 
 export const usePlaygroundState = () => {
   const { t } = useTranslation();
 
   // 使用惰性初始化，确保只在组件首次挂载时加载配置和消息
   const [savedConfig] = useState(() => loadConfig());
-  const [initialMessages] = useState(() => {
-    const loaded = loadMessages();
-    // 检查是否是旧的中文默认消息，如果是则清除
-    if (
-      loaded &&
-      loaded.length === 2 &&
-      loaded[0].id === '2' &&
-      loaded[1].id === '3'
-    ) {
-      const hasOldChinese =
-        loaded[0].content === '你好' ||
-        loaded[1].content === '你好，请问有什么可以帮助您的吗？' ||
-        loaded[1].content === '你好！很高兴见到你。有什么我可以帮助你的吗？';
+  const [initialSessionState] = useState(() => {
+    const existingSessions = loadSessions();
+    if (existingSessions !== null) {
+      // 每次进入操练场默认开启新对话，不自动恢复上次对话；历史会话留在历史记录里
+      saveActiveSessionId(null);
+      return {
+        sessions: existingSessions,
+        activeId: null,
+        messages: null,
+      };
+    }
 
-      if (hasOldChinese) {
-        // 清除旧的默认消息
+    // 首次升级：安全迁移旧版单条 localStorage（playground_messages）到历史记录，同时当前页仍以新对话开始
+    const loaded = loadMessages();
+    if (Array.isArray(loaded) && loaded.length > 0 && !isOldChineseDefault(loaded)) {
+      const validMsgs = loaded.filter((m) => m && typeof m === 'object' && m.role);
+      if (validMsgs.length > 0) {
+        const migrated = {
+          id: createSessionId(),
+          title: extractSessionTitle(validMsgs),
+          model: savedConfig?.inputs?.model || '',
+          updatedAt: new Date().toISOString(),
+          messages: validMsgs,
+        };
+        saveSessions([migrated]);
+        saveActiveSessionId(null);
+        return {
+          sessions: [migrated],
+          activeId: null,
+          messages: null,
+        };
+      }
+    } else if (Array.isArray(loaded) && isOldChineseDefault(loaded)) {
+      try {
         localStorage.removeItem('playground_messages');
-        return null;
+      } catch {
+        // ignore
       }
     }
-    return loaded;
+
+    return { sessions: [], activeId: null, messages: null };
   });
+  const initialMessages = initialSessionState.messages;
 
   // 基础配置状态
   const [inputs, setInputs] = useState(
@@ -86,17 +125,21 @@ export const usePlaygroundState = () => {
   const [status, setStatus] = useState({});
 
   // 消息相关状态 - 使用加载的消息或默认消息初始化
+  const [sessions, setSessions] = useState(
+    () => initialSessionState.sessions,
+  );
+  const [activeSessionId, setActiveSessionId] = useState(
+    () => initialSessionState.activeId,
+  );
   const [message, setMessage] = useState(
-    () => initialMessages || getDefaultMessages(t),
+    () => initialMessages || [],
   );
 
-  // 当语言改变时，如果是默认消息则更新
-  useEffect(() => {
-    // 只在没有保存的消息时才更新默认消息
-    if (!initialMessages) {
-      setMessage(getDefaultMessages(t));
-    }
-  }, [t, initialMessages]); // 当语言改变时
+  // Refs for race-free session persistence during streaming
+  const sessionsRef = useRef(sessions);
+  const activeSessionIdRef = useRef(activeSessionId);
+  sessionsRef.current = sessions;
+  activeSessionIdRef.current = activeSessionId;
 
   // 调试状态
   const [debugData, setDebugData] = useState({
@@ -131,14 +174,97 @@ export const usePlaygroundState = () => {
     }));
   }, []);
 
-  // 消息保存函数 - 改为立即保存，可以接受参数
+  // 消息保存函数 - 同步保存到单条兼容键 + 多会话历史记录
   const saveMessagesImmediately = useCallback(
     (messagesToSave) => {
-      // 如果提供了参数，使用参数；否则使用当前状态
-      saveMessages(messagesToSave || message);
+      const nextMsgs = Array.isArray(messagesToSave) ? messagesToSave : message;
+      saveMessages(nextMsgs);
+
+      const curId = activeSessionIdRef.current;
+      const prevSessions = sessionsRef.current || [];
+
+      if (nextMsgs.length === 0) {
+        if (curId) {
+          const filtered = prevSessions.filter((s) => s.id !== curId);
+          sessionsRef.current = filtered;
+          activeSessionIdRef.current = null;
+          setSessions(filtered);
+          setActiveSessionId(null);
+          saveSessions(filtered);
+          saveActiveSessionId(null);
+        }
+        return;
+      }
+
+      const now = new Date().toISOString();
+      const targetId = curId || createSessionId();
+      const existing = prevSessions.find((s) => s.id === targetId);
+      const updatedSession = {
+        id: targetId,
+        title: extractSessionTitle(nextMsgs),
+        model: inputs.model || existing?.model || '',
+        updatedAt: now,
+        messages: nextMsgs,
+      };
+      const nextSessions = [
+        updatedSession,
+        ...prevSessions.filter((s) => s.id !== targetId),
+      ];
+      sessionsRef.current = nextSessions;
+      activeSessionIdRef.current = targetId;
+      setSessions(nextSessions);
+      setActiveSessionId(targetId);
+      saveSessions(nextSessions);
+      saveActiveSessionId(targetId);
     },
-    [message],
+    [message, inputs.model],
   );
+
+  const handleNewSession = useCallback(() => {
+    activeSessionIdRef.current = null;
+    setActiveSessionId(null);
+    saveActiveSessionId(null);
+    setMessage([]);
+    saveMessages([]);
+  }, []);
+
+  const handleSelectSession = useCallback((id) => {
+    const target = (sessionsRef.current || []).find((s) => s.id === id);
+    if (!target) return;
+    activeSessionIdRef.current = target.id;
+    setActiveSessionId(target.id);
+    saveActiveSessionId(target.id);
+    setMessage(target.messages || []);
+    saveMessages(target.messages || []);
+    if (target.model) {
+      setInputs((prev) => ({ ...prev, model: target.model }));
+    }
+  }, []);
+
+  const handleDeleteSession = useCallback((id) => {
+    const nextSessions = (sessionsRef.current || []).filter((s) => s.id !== id);
+    sessionsRef.current = nextSessions;
+    setSessions(nextSessions);
+    saveSessions(nextSessions);
+    if (activeSessionIdRef.current === id) {
+      activeSessionIdRef.current = null;
+      setActiveSessionId(null);
+      saveActiveSessionId(null);
+      setMessage([]);
+      saveMessages([]);
+    }
+  }, []);
+
+  const handleClearAllSessions = useCallback(() => {
+    sessionsRef.current = [];
+    activeSessionIdRef.current = null;
+    setSessions([]);
+    setActiveSessionId(null);
+    saveSessions([]);
+    saveActiveSessionId(null);
+    setMessage([]);
+    saveMessages([]);
+  }, []);
 
   // 配置保存
   const debouncedSaveConfig = useCallback(() => {
@@ -268,8 +394,10 @@ export const usePlaygroundState = () => {
     groups,
     status,
 
-    // 消息状态
+    // 消息与历史会话状态
     message,
+    sessions,
+    activeSessionId,
 
     // 调试状态
     debugData,
@@ -309,5 +437,9 @@ export const usePlaygroundState = () => {
     saveMessagesImmediately,
     handleConfigImport,
     handleConfigReset,
+    handleNewSession,
+    handleSelectSession,
+    handleDeleteSession,
+    handleClearAllSessions,
   };
 };

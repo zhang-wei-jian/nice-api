@@ -23,6 +23,105 @@ import {
 } from '../../constants/playground.constants';
 
 const MESSAGES_STORAGE_KEY = 'playground_messages';
+const SESSIONS_STORAGE_KEY = 'playground_sessions_v1';
+const ACTIVE_SESSION_STORAGE_KEY = 'playground_active_session_v1';
+const MAX_SESSIONS = 30;
+
+export const extractSessionTitle = (messages) => {
+  if (!Array.isArray(messages) || messages.length === 0) return '新对话';
+  const firstUser = messages.find((m) => m && m.role === 'user');
+  if (!firstUser) return '新对话';
+  let text = '';
+  if (typeof firstUser.content === 'string') {
+    text = firstUser.content;
+  } else if (Array.isArray(firstUser.content)) {
+    const t = firstUser.content.find((item) => item && item.type === 'text');
+    text = t?.text || '';
+  }
+  const clean = String(text || '').replace(/\s+/g, ' ').trim();
+  if (!clean) return '图片对话';
+  return clean.length > 36 ? `${clean.slice(0, 36)}...` : clean;
+};
+
+const sanitizeSession = (raw) => {
+  if (!raw || typeof raw !== 'object') return null;
+  if (typeof raw.id !== 'string' || !raw.id) return null;
+  const msgs = Array.isArray(raw.messages)
+    ? raw.messages.filter((m) => m && typeof m === 'object' && m.role)
+    : [];
+  if (msgs.length === 0) return null;
+  return {
+    id: raw.id,
+    title:
+      typeof raw.title === 'string' && raw.title.trim()
+        ? raw.title.trim()
+        : extractSessionTitle(msgs),
+    model: typeof raw.model === 'string' ? raw.model : '',
+    updatedAt:
+      typeof raw.updatedAt === 'string' && raw.updatedAt
+        ? raw.updatedAt
+        : new Date().toISOString(),
+    messages: msgs,
+  };
+};
+
+export const saveSessions = (sessions) => {
+  if (!Array.isArray(sessions)) return;
+  let list = sessions
+    .map(sanitizeSession)
+    .filter(Boolean)
+    .slice(0, MAX_SESSIONS);
+
+  while (list.length >= 0) {
+    try {
+      localStorage.setItem(SESSIONS_STORAGE_KEY, JSON.stringify(list));
+      return;
+    } catch (error) {
+      if (list.length <= 1) {
+        console.error('保存历史会话失败（存储空间不足）:', error);
+        return;
+      }
+      // 超出 localStorage 配额时自动淘汰最旧的会话
+      list = list.slice(0, list.length - 1);
+    }
+  }
+};
+
+export const loadSessions = () => {
+  try {
+    const raw = localStorage.getItem(SESSIONS_STORAGE_KEY);
+    if (raw) {
+      const parsed = JSON.parse(raw);
+      if (Array.isArray(parsed)) {
+        return parsed.map(sanitizeSession).filter(Boolean);
+      }
+    }
+  } catch (error) {
+    console.error('加载历史会话失败，已自动降级:', error);
+  }
+  return null;
+};
+
+export const loadActiveSessionId = () => {
+  try {
+    const id = localStorage.getItem(ACTIVE_SESSION_STORAGE_KEY);
+    return typeof id === 'string' && id ? id : null;
+  } catch {
+    return null;
+  }
+};
+
+export const saveActiveSessionId = (id) => {
+  try {
+    if (id) {
+      localStorage.setItem(ACTIVE_SESSION_STORAGE_KEY, id);
+    } else {
+      localStorage.removeItem(ACTIVE_SESSION_STORAGE_KEY);
+    }
+  } catch (error) {
+    console.error('保存当前会话ID失败:', error);
+  }
+};
 
 /**
  * 保存配置到 localStorage

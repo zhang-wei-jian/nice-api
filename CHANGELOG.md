@@ -8,7 +8,8 @@
   - 借鉴 `AIStudio2API` 风格重写中间对话区（`ChatArea.jsx`）：去除 Semi `<Chat>` 气泡嵌套，改为居中限宽 `1000px` 的通栏文档式轮次排版（悬停显示边框与操作胶囊）、48px 极简顶部工具栏、空状态交错上浮动画与悬停霓虹流光边框、圆角 `12px` 悬浮输入框（模型选择器移至输入框外右上角）；
   - 右侧「运行设置」（`SettingsPanel.jsx`、`Playground/index.jsx`）默认折叠收起，改为常驻 DOM 的 `width/opacity` 平滑伸缩侧边栏；
   - 「思考过程」（`ThinkingContent.jsx`）改用克制细边框卡片，并改为常驻 DOM + `grid-template-rows` 平滑展开/收起过渡；修复错误消息与浅色主题用户消息白字不可见问题（`MessageContent.jsx`），同步优化等待首字 loading 样式；
-  - 补全操练场移动端适配（`ChatArea.jsx`、`Playground/index.jsx`）：改用 `100dvh` 与安全区留白、保留精简顶部栏（移除遮挡输入区的浮动球）、`@media (hover: none)` 触屏常显操作胶囊、移动端运行设置遮罩点击关闭及调试层暗黑主题适配。
+  - 补全操练场移动端适配（`ChatArea.jsx`、`Playground/index.jsx`）：改用 `100dvh` 与安全区留白、保留精简顶部栏（移除遮挡输入区的浮动球）、`@media (hover: none)` 触屏常显操作胶囊、移动端运行设置遮罩点击关闭及调试层暗黑主题适配；
+  - 新增本地多会话历史记录（`configStorage.js`、`usePlaygroundState.js`、`ChatArea.jsx`、`Playground/index.jsx`）：工具栏左上角精简为「历史记录」与「新对话」两个按钮，支持弹窗切换/单删/清空历史会话；每次进入操练场默认开启空白新对话，自动过滤空对话防止历史列表污染；自动无损迁移旧版单条 `playground_messages` 且支持坏数据降级与容量溢出自动淘汰最旧会话。
 
 ### 问题修复
 - **修复普通管理员新建渠道时「获取模型列表」报权限错误**：移除 `router/api-router.go` 中 `POST /api/channel/fetch_models` 多余的 `middleware.RootAuth()`，与同路由组 `/channel` 的 `AdminAuth()`（含 `GET /fetch_models/:id`、新建/编辑渠道）保持一致，普通用户仍被 `AdminAuth()` 拦截。
