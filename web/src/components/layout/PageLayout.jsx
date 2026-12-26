@@ -60,6 +60,7 @@ const PageLayout = () => {
     '/console/task',
     '/console/models',
     '/console/playground',
+    '/console/intelligence',
     '/pricing',
   ];
 
