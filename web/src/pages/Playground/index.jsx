@@ -295,9 +295,10 @@ const Playground = () => {
       );
       sendRequest(payload, inputs.stream);
 
-      // 禁用图片模式
-      if (inputs.imageEnabled) {
+      // 发送后清空已附带的图片并关闭图片开关，避免下一条消息重复发送
+      if (inputs.imageEnabled || (inputs.imageUrls && inputs.imageUrls.length > 0)) {
         setTimeout(() => {
+          handleInputChange('imageUrls', []);
           handleInputChange('imageEnabled', false);
         }, 100);
       }
@@ -442,15 +443,26 @@ const Playground = () => {
     setTimeout(() => saveMessagesImmediately([]), 0);
   }, [setMessage, saveMessagesImmediately]);
 
-  // 处理粘贴图片
+  // 处理粘贴/选择图片（免开关，自动启用）
   const handlePasteImage = useCallback(
     (base64Data) => {
       if (!inputs.imageEnabled) {
-        return;
+        handleInputChange('imageEnabled', true);
       }
-      // 添加图片到 imageUrls 数组
       const newUrls = [...(inputs.imageUrls || []), base64Data];
       handleInputChange('imageUrls', newUrls);
+    },
+    [inputs.imageEnabled, inputs.imageUrls, handleInputChange],
+  );
+
+  // 移除单张待发送图片
+  const handleRemoveImage = useCallback(
+    (index) => {
+      const next = (inputs.imageUrls || []).filter((_, i) => i !== index);
+      handleInputChange('imageUrls', next);
+      if (next.length === 0 && inputs.imageEnabled) {
+        handleInputChange('imageEnabled', false);
+      }
     },
     [inputs.imageEnabled, inputs.imageUrls, handleInputChange],
   );
@@ -458,6 +470,7 @@ const Playground = () => {
   // Playground Context 值
   const playgroundContextValue = {
     onPasteImage: handlePasteImage,
+    onRemoveImage: handleRemoveImage,
     imageUrls: inputs.imageUrls || [],
     imageEnabled: inputs.imageEnabled || false,
     models: models || [],

@@ -17,17 +17,19 @@ along with this program. If not, see <https://www.gnu.org/licenses/>.
 For commercial licensing, please contact support@quantumnous.com
 */
 
-import React, { useState, useRef, useEffect, useCallback } from 'react';
+import React, { useState, useRef, useEffect, useCallback, useMemo } from 'react';
 import { Button, Popover, Select, Toast, Tooltip } from '@douyinfe/semi-ui';
 import {
   ArrowUp,
   Bug,
   History,
+  ImagePlus,
   MessageSquarePlus,
   RotateCcw,
   SlidersHorizontal,
   Square,
   Trash2,
+  X,
 } from 'lucide-react';
 import { useTranslation } from 'react-i18next';
 import { selectFilter } from '../../helpers';
@@ -440,6 +442,64 @@ const AISTUDIO_CSS = `
   justify-content: space-between;
   gap: 8px;
 }
+.ais-attach-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.ais-attach-thumb {
+  position: relative;
+  width: 56px;
+  height: 56px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--semi-color-border);
+  background: var(--semi-color-fill-0);
+  flex-shrink: 0;
+}
+.ais-attach-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.ais-attach-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  border: none;
+  background: rgba(0, 0, 0, 0.65);
+  color: #fff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  padding: 0;
+  transition: background-color 0.15s ease;
+}
+.ais-attach-remove:hover {
+  background: rgba(0, 0, 0, 0.85);
+}
+.ais-attach-btn {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--semi-color-text-2);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.ais-attach-btn:hover {
+  background: var(--semi-color-fill-0);
+  color: var(--semi-color-text-0);
+}
 .ais-send-btn {
   display: inline-flex;
   align-items: center;
@@ -547,13 +607,28 @@ const ChatArea = ({
   renderChatBoxAction,
 }) => {
   const { t } = useTranslation();
-  const { onPasteImage, imageEnabled, models, selectedModel, onModelChange } =
-    usePlayground();
+  const {
+    onPasteImage,
+    onRemoveImage,
+    imageUrls = [],
+    models,
+    selectedModel,
+    onModelChange,
+  } = usePlayground();
   const [draft, setDraft] = useState('');
   const [historyOpen, setHistoryOpen] = useState(false);
-  const scrollerRef = useRef(null);
   const textareaRef = useRef(null);
+  const fileInputRef = useRef(null);
+  const scrollerRef = useRef(null);
   const detachedRef = useRef(false);
+
+  const validImages = useMemo(
+    () =>
+      (imageUrls || [])
+        .map((url, idx) => ({ url, idx }))
+        .filter((item) => item.url && item.url.trim() !== ''),
+    [imageUrls],
+  );
 
   const isGenerating = message.some(
     (m) => m.status === 'loading' || m.status === 'incomplete',
@@ -583,14 +658,14 @@ const ChatArea = ({
 
   const handleSend = useCallback(() => {
     const text = draft.trim();
-    if (!text || isGenerating) return;
+    if ((!text && validImages.length === 0) || isGenerating) return;
     detachedRef.current = false;
     setDraft('');
     onMessageSend(text);
     if (textareaRef.current) {
       textareaRef.current.style.height = 'auto';
     }
-  }, [draft, isGenerating, onMessageSend]);
+  }, [draft, validImages.length, isGenerating, onMessageSend]);
 
   const handleKeyDown = (e) => {
     if (e.key === 'Enter' && !e.shiftKey && !e.nativeEvent.isComposing) {
@@ -599,36 +674,56 @@ const ChatArea = ({
     }
   };
 
+  const readImageFiles = useCallback(
+    (files) => {
+      if (!files || !files.length) return;
+      Array.from(files).forEach((file) => {
+        if (!file.type || !file.type.startsWith('image/')) return;
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          if (onPasteImage && event.target?.result) {
+            onPasteImage(event.target.result);
+          }
+        };
+        reader.readAsDataURL(file);
+      });
+    },
+    [onPasteImage],
+  );
+
   const handlePaste = useCallback(
     (e) => {
       const items = e.clipboardData?.items;
       if (!items) return;
+      const imageFiles = [];
       for (let i = 0; i < items.length; i++) {
         const item = items[i];
         if (item.type.indexOf('image') !== -1) {
-          e.preventDefault();
           const file = item.getAsFile();
-          if (!file) return;
-          if (!imageEnabled) {
-            Toast.warning({
-              content: t('请先在设置中启用图片功能'),
-              duration: 3,
-            });
-            return;
-          }
-          const reader = new FileReader();
-          reader.onload = (event) => {
-            if (onPasteImage) {
-              onPasteImage(event.target.result);
-              Toast.success({ content: t('图片已添加'), duration: 2 });
-            }
-          };
-          reader.readAsDataURL(file);
-          break;
+          if (file) imageFiles.push(file);
         }
       }
+      if (imageFiles.length > 0) {
+        e.preventDefault();
+        readImageFiles(imageFiles);
+      }
     },
-    [imageEnabled, onPasteImage, t],
+    [readImageFiles],
+  );
+
+  const handleDrop = useCallback(
+    (e) => {
+      const files = e.dataTransfer?.files;
+      if (!files || !files.length) return;
+      const hasImage = Array.from(files).some(
+        (f) => f.type && f.type.startsWith('image/'),
+      );
+      if (hasImage) {
+        e.preventDefault();
+        readImageFiles(files);
+      }
+    },
+    [readImageFiles],
   );
 
   const roleLabel = (role) => {
@@ -928,7 +1023,33 @@ const ChatArea = ({
           className='ais-prompt-box'
           onClick={() => textareaRef.current?.focus()}
           onPaste={handlePaste}
+          onDragOver={(e) => e.preventDefault()}
+          onDrop={handleDrop}
         >
+          {/* 待发送图片缩略图预览 */}
+          {validImages.length > 0 && (
+            <div
+              className='ais-attach-strip'
+              onClick={(e) => e.stopPropagation()}
+            >
+              {validImages.map((item) => (
+                <div key={item.idx} className='ais-attach-thumb'>
+                  <img src={item.url} alt='' />
+                  {onRemoveImage && (
+                    <button
+                      type='button'
+                      className='ais-attach-remove'
+                      onClick={() => onRemoveImage(item.idx)}
+                      title={t('移除图片')}
+                    >
+                      <X size={11} />
+                    </button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
           {/* 文本输入区 */}
           <textarea
             ref={textareaRef}
@@ -945,17 +1066,29 @@ const ChatArea = ({
             className='ais-prompt-footer'
             onClick={(e) => e.stopPropagation()}
           >
-            <span
-              style={{
-                fontSize: 12,
-                color: 'var(--semi-color-text-3)',
-                userSelect: 'none',
-              }}
-              className='hidden sm:inline'
-            >
-              Enter 发送 · Shift+Enter 换行
-            </span>
-            <span className='sm:hidden' />
+            <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+              <input
+                ref={fileInputRef}
+                type='file'
+                accept='image/*'
+                multiple
+                style={{ display: 'none' }}
+                onChange={(e) => {
+                  readImageFiles(e.target.files);
+                  e.target.value = '';
+                }}
+              />
+              <Tooltip content={t('上传图片')}>
+                <button
+                  type='button'
+                  className='ais-attach-btn'
+                  onClick={() => fileInputRef.current?.click()}
+                  title={t('上传图片')}
+                >
+                  <ImagePlus size={16} />
+                </button>
+              </Tooltip>
+            </div>
 
             {isGenerating ? (
               <button
@@ -970,7 +1103,7 @@ const ChatArea = ({
               <button
                 type='button'
                 className='ais-send-btn'
-                disabled={!draft.trim()}
+                disabled={!draft.trim() && validImages.length === 0}
                 onClick={handleSend}
                 title={t('发送')}
               >
