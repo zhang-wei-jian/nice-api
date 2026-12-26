@@ -245,7 +245,8 @@ const AISTUDIO_CSS = `
   z-index: 0;
   transition: opacity 0.3s ease;
 }
-.ais-starters li:hover::after {
+.ais-starters li:hover::after,
+.ais-starters:not(:has(li:hover)) li:first-child::after {
   opacity: 0.75;
   animation: ais-neon-spin 2.4s linear infinite;
 }
@@ -294,11 +295,13 @@ const AISTUDIO_CSS = `
   z-index: 1;
   transition: opacity 0.25s ease;
 }
-.ais-starter-btn:hover {
+.ais-starter-btn:hover,
+.ais-starters:not(:has(li:hover)) li:first-child .ais-starter-btn {
   background: var(--semi-color-bg-1);
   border-color: transparent;
 }
-.ais-starter-btn:hover::before {
+.ais-starter-btn:hover::before,
+.ais-starters:not(:has(li:hover)) li:first-child .ais-starter-btn::before {
   opacity: 1;
   animation: ais-neon-spin 2.4s linear infinite;
 }
