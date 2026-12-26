@@ -210,12 +210,9 @@ const AISTUDIO_CSS = `
   }
 }
 .ais-zero h3,
-.ais-zero p {
+.ais-zero p,
+.ais-starters {
   animation: ais-empty-arrive 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-.ais-starters li {
-  animation: ais-empty-arrive 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
-  animation-fill-mode: backwards;
 }
 .ais-zero p {
   margin: 0 0 24px;
@@ -230,45 +227,41 @@ const AISTUDIO_CSS = `
   list-style: none;
   padding: 0;
   margin: 0;
+  isolation: isolate;
+  animation-delay: 0.14s;
 }
 .ais-starters li {
   position: relative;
-  z-index: 1;
-  animation-delay: calc(0.14s + var(--i, 0) * 50ms);
-}
-.ais-starters li:hover,
-.ais-starters:not(:has(li:hover)) li:first-child {
-  z-index: 10;
 }
 .ais-starters li::after {
   content: '';
   position: absolute;
-  inset: -6px;
-  border-radius: 18px;
+  inset: -4px;
+  border-radius: 16px;
   background: conic-gradient(
     from var(--ais-neon-angle),
-    rgba(34, 211, 238, 0.75),
-    rgba(99, 102, 241, 0.75),
-    rgba(232, 121, 249, 0.75),
-    rgba(244, 63, 94, 0.65),
-    rgba(250, 204, 21, 0.6),
-    rgba(52, 211, 153, 0.75),
-    rgba(34, 211, 238, 0.75)
+    rgba(34, 211, 238, 0.85),
+    rgba(99, 102, 241, 0.85),
+    rgba(232, 121, 249, 0.85),
+    rgba(244, 63, 94, 0.75),
+    rgba(250, 204, 21, 0.7),
+    rgba(52, 211, 153, 0.85),
+    rgba(34, 211, 238, 0.85)
   );
-  filter: blur(14px);
+  filter: blur(16px);
   opacity: 0;
   pointer-events: none;
   z-index: -1;
-  transition: opacity 0.3s ease;
+  transition: opacity 0.35s ease;
 }
 .ais-starters li:hover::after,
 .ais-starters:not(:has(li:hover)) li:first-child::after {
-  opacity: 0.85;
-  animation: ais-neon-spin 5.2s linear infinite;
+  opacity: 0.75;
+  animation: ais-neon-spin 10s linear infinite;
 }
 .ais-starter-btn {
   position: relative;
-  z-index: 2;
+  z-index: 1;
   padding: 8px 14px;
   border-radius: 12px;
   border: 1px solid var(--semi-color-border);
@@ -281,7 +274,6 @@ const AISTUDIO_CSS = `
 .ais-starter-btn:hover,
 .ais-starters:not(:has(li:hover)) li:first-child .ais-starter-btn {
   background: var(--semi-color-bg-1);
-  border-color: var(--semi-color-border);
   color: var(--semi-color-text-0);
 }
 .ais-prompt-wrap {
