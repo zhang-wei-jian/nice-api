@@ -358,22 +358,31 @@ const AISTUDIO_CSS = `
   border-color: var(--semi-color-text-3);
   box-shadow: 0 6px 16px -2px rgba(10, 13, 18, 0.1), 0 1px 4px rgba(10, 13, 18, 0.06);
 }
+.ais-prompt-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+}
+.ais-prompt-head .ais-textarea {
+  flex: 1;
+  min-width: 0;
+}
 .ais-prompt-top {
+  flex-shrink: 0;
   display: flex;
   align-items: center;
   justify-content: flex-end;
-  gap: 8px;
-  margin-bottom: 6px;
+  max-width: 50%;
 }
 .ais-model-pill.semi-select {
   width: auto !important;
   min-width: 0;
-  max-width: min(320px, 100%);
-  height: 32px;
-  padding: 0 10px 0 12px;
+  max-width: min(260px, 100%);
+  height: 28px;
+  padding: 0 8px 0 10px;
   border: 1px solid var(--semi-color-border) !important;
-  border-radius: 12px !important;
-  background: var(--semi-color-bg-1) !important;
+  border-radius: 8px !important;
+  background: transparent !important;
   transition: background-color 0.15s ease, border-color 0.15s ease;
 }
 .ais-model-pill.semi-select:hover,
@@ -518,7 +527,7 @@ const AISTUDIO_CSS = `
     padding: 0 10px max(10px, env(safe-area-inset-bottom));
   }
   .ais-prompt-top {
-    margin-bottom: 4px;
+    max-width: 52%;
   }
   .ais-model-pill.semi-select {
     max-width: 100%;
@@ -979,20 +988,6 @@ const ChatArea = ({
 
       {/* 底部输入框 - 1:1 PromptBox */}
       <div className='ais-prompt-wrap'>
-        {/* 模型选择器 - 放在输入框外面右上角 */}
-        <div className='ais-prompt-top'>
-          <Select
-            size='small'
-            filter={selectFilter}
-            position='topRight'
-            placeholder={t('请选择模型')}
-            value={selectedModel}
-            optionList={models || []}
-            onChange={(value) => onModelChange && onModelChange(value)}
-            className='ais-model-pill'
-          />
-        </div>
-
         <div
           className='ais-prompt-box'
           onClick={() => textareaRef.current?.focus()}
@@ -1024,16 +1019,33 @@ const ChatArea = ({
             </div>
           )}
 
-          {/* 文本输入区 */}
-          <textarea
-            ref={textareaRef}
-            className='ais-textarea'
-            rows={1}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-            onKeyDown={handleKeyDown}
-            placeholder={t('输入提示词...')}
-          />
+          {/* 文本输入区 + 右上角模型选择器 */}
+          <div className='ais-prompt-head'>
+            <textarea
+              ref={textareaRef}
+              className='ais-textarea'
+              rows={1}
+              value={draft}
+              onChange={(e) => setDraft(e.target.value)}
+              onKeyDown={handleKeyDown}
+              placeholder={t('输入提示词...')}
+            />
+            <div
+              className='ais-prompt-top'
+              onClick={(e) => e.stopPropagation()}
+            >
+              <Select
+                size='small'
+                filter={selectFilter}
+                position='topRight'
+                placeholder={t('请选择模型')}
+                value={selectedModel}
+                optionList={models || []}
+                onChange={(value) => onModelChange && onModelChange(value)}
+                className='ais-model-pill'
+              />
+            </div>
+          </div>
 
           {/* 底部操作行 */}
           <div
