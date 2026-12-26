@@ -12,7 +12,7 @@
   - 新增本地多会话历史记录（`configStorage.js`、`usePlaygroundState.js`、`ChatArea.jsx`、`Playground/index.jsx`）：工具栏左上角精简为「历史记录」与「新对话」两个按钮，支持弹窗切换/单删/清空历史会话；每次进入操练场默认开启空白新对话，自动过滤空对话防止历史列表污染；自动无损迁移旧版单条 `playground_messages` 且支持坏数据降级与容量溢出自动淘汰最旧会话；
   - 隐藏智能路由页面底部版权栏（`PageLayout.jsx`）：将 `/console/intelligence` 加入 `cardProPages` 列表，消除页面底部多余滚动；
   - 优化操练场图片发送体验（`ChatArea.jsx`、`Playground/index.jsx`）：支持免开关直接 `Ctrl+V` 粘贴、拖拽或点击左下角图标选图并自动转为 Base64，输入框顶部显示缩略图预览与单张移除按钮，发送后自动清空；移除输入框底部快捷键提示文字；
-  - 操练场空状态快捷问题支持默认高亮与流光吸附（`ChatArea.jsx`）：进入页面默认第 1 个按钮常驻 RGB 霓虹灯效，鼠标悬停到其他按钮时流光转移，移开后自动归位。
+  - 优化操练场快捷按钮漫反射流光与层叠层级（`ChatArea.jsx`）：移除按钮自身亮边，保留柔和背景背光漫反射并将转速放慢一倍至 5.2s；修复光晕溢出覆盖邻居按钮的 z-index 层叠 bug，确保光晕垫底在按钮下方扩散。
 
 ### 问题修复
 - **修复普通管理员新建渠道时「获取模型列表」报权限错误**：移除 `router/api-router.go` 中 `POST /api/channel/fetch_models` 多余的 `middleware.RootAuth()`，与同路由组 `/channel` 的 `AdminAuth()`（含 `GET /fetch_models/:id`、新建/编辑渠道）保持一致，普通用户仍被 `AdminAuth()` 拦截。

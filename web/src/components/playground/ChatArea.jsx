@@ -210,45 +210,18 @@ const AISTUDIO_CSS = `
   }
 }
 .ais-zero h3,
-.ais-zero p,
+.ais-zero p {
+  animation: ais-empty-arrive 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+}
 .ais-starters li {
   animation: ais-empty-arrive 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation-fill-mode: backwards;
 }
 .ais-zero p {
   margin: 0 0 24px;
   font-size: 14px;
   color: var(--semi-color-text-2);
   animation-delay: 60ms;
-}
-.ais-starters li {
-  position: relative;
-  animation-delay: calc(0.14s + var(--i, 0) * 50ms);
-}
-.ais-starters li::after {
-  content: '';
-  position: absolute;
-  inset: -4px;
-  border-radius: 16px;
-  background: conic-gradient(
-    from var(--ais-neon-angle),
-    rgba(34, 211, 238, 0.85),
-    rgba(99, 102, 241, 0.85),
-    rgba(232, 121, 249, 0.85),
-    rgba(244, 63, 94, 0.75),
-    rgba(250, 204, 21, 0.7),
-    rgba(52, 211, 153, 0.85),
-    rgba(34, 211, 238, 0.85)
-  );
-  filter: blur(16px);
-  opacity: 0;
-  pointer-events: none;
-  z-index: 0;
-  transition: opacity 0.3s ease;
-}
-.ais-starters li:hover::after,
-.ais-starters:not(:has(li:hover)) li:first-child::after {
-  opacity: 0.75;
-  animation: ais-neon-spin 2.4s linear infinite;
 }
 .ais-starters {
   display: flex;
@@ -258,9 +231,44 @@ const AISTUDIO_CSS = `
   padding: 0;
   margin: 0;
 }
-.ais-starter-btn {
+.ais-starters li {
   position: relative;
   z-index: 1;
+  animation-delay: calc(0.14s + var(--i, 0) * 50ms);
+}
+.ais-starters li:hover,
+.ais-starters:not(:has(li:hover)) li:first-child {
+  z-index: 10;
+}
+.ais-starters li::after {
+  content: '';
+  position: absolute;
+  inset: -6px;
+  border-radius: 18px;
+  background: conic-gradient(
+    from var(--ais-neon-angle),
+    rgba(34, 211, 238, 0.75),
+    rgba(99, 102, 241, 0.75),
+    rgba(232, 121, 249, 0.75),
+    rgba(244, 63, 94, 0.65),
+    rgba(250, 204, 21, 0.6),
+    rgba(52, 211, 153, 0.75),
+    rgba(34, 211, 238, 0.75)
+  );
+  filter: blur(14px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: -1;
+  transition: opacity 0.3s ease;
+}
+.ais-starters li:hover::after,
+.ais-starters:not(:has(li:hover)) li:first-child::after {
+  opacity: 0.85;
+  animation: ais-neon-spin 5.2s linear infinite;
+}
+.ais-starter-btn {
+  position: relative;
+  z-index: 2;
   padding: 8px 14px;
   border-radius: 12px;
   border: 1px solid var(--semi-color-border);
@@ -268,42 +276,13 @@ const AISTUDIO_CSS = `
   color: var(--semi-color-text-1);
   font-size: 13px;
   cursor: pointer;
-  transition: background-color 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
-}
-.ais-starter-btn::before {
-  content: '';
-  position: absolute;
-  inset: -1.5px;
-  padding: 2px;
-  border-radius: 13px;
-  background: conic-gradient(
-    from var(--ais-neon-angle),
-    #22d3ee,
-    #6366f1,
-    #e879f9,
-    #f43f5e,
-    #facc15,
-    #34d399,
-    #22d3ee
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  opacity: 0;
-  pointer-events: none;
-  z-index: 1;
-  transition: opacity 0.25s ease;
+  transition: background-color 0.2s ease, border-color 0.2s ease, color 0.2s ease;
 }
 .ais-starter-btn:hover,
 .ais-starters:not(:has(li:hover)) li:first-child .ais-starter-btn {
   background: var(--semi-color-bg-1);
-  border-color: transparent;
-}
-.ais-starter-btn:hover::before,
-.ais-starters:not(:has(li:hover)) li:first-child .ais-starter-btn::before {
-  opacity: 1;
-  animation: ais-neon-spin 2.4s linear infinite;
+  border-color: var(--semi-color-border);
+  color: var(--semi-color-text-0);
 }
 .ais-prompt-wrap {
   flex-shrink: 0;
