@@ -85,7 +85,15 @@ func UpdateIntelligenceSettings(c *gin.Context) {
 		}
 	}
 	if req.Tags != nil {
-		if err := saveOpt("intelligence_setting.tags", strings.TrimSpace(*req.Tags)); err != nil {
+		tags := strings.TrimSpace(*req.Tags)
+		if err := intelligence_setting.ValidateTagRulesRaw(tags); err != nil {
+			c.JSON(http.StatusBadRequest, gin.H{
+				"success": false,
+				"message": "标签配置不合法: " + err.Error(),
+			})
+			return
+		}
+		if err := saveOpt("intelligence_setting.tags", tags); err != nil {
 			c.JSON(http.StatusInternalServerError, gin.H{"success": false, "message": err.Error()})
 			return
 		}
@@ -195,7 +203,7 @@ func UpsertModelIntelligence(c *gin.Context) {
 		ManualLocked:      req.ManualLocked,
 		Source:            "manual",
 	}
-	if err := model.UpsertModelIntelligence(item); err != nil {
+	if err := model.UpdateManualModelIntelligence(item); err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{
 			"success": false,
 			"message": err.Error(),

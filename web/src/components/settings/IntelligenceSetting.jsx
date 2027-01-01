@@ -1,226 +1,20 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   Button,
-  Card,
   Col,
-  Divider,
   Input,
   InputNumber,
-  Popover,
+  Modal,
   Row,
   Select,
   Space,
   Spin,
   Switch,
-  TabPane,
-  Table,
-  Tabs,
-  Tag,
-  Tooltip,
   Typography,
-  Modal,
 } from '@douyinfe/semi-ui';
-import {
-  DndContext,
-  closestCenter,
-  PointerSensor,
-  KeyboardSensor,
-  useSensor,
-  useSensors,
-} from '@dnd-kit/core';
-import {
-  SortableContext,
-  arrayMove,
-  rectSortingStrategy,
-  sortableKeyboardCoordinates,
-  useSortable,
-} from '@dnd-kit/sortable';
-import { CSS } from '@dnd-kit/utilities';
-import {
-  Bot,
-  Brain,
-  Code2,
-  Crown,
-  Lock,
-  Pencil,
-  Plus,
-  RotateCcw,
-} from 'lucide-react';
+import { Bot, Brain, Code2 } from 'lucide-react';
 import { API, showError, showSuccess } from '../../helpers';
-
-const DRAG_TAG_RGB_CSS = `
-@property --nice-rgb-angle {
-  syntax: '<angle>';
-  initial-value: 0deg;
-  inherits: false;
-}
-@keyframes nice-rgb-spin {
-  to {
-    --nice-rgb-angle: 360deg;
-  }
-}
-.nice-drag-tag {
-  position: relative;
-  display: inline-flex;
-  padding: 1.5px;
-  border-radius: 5px;
-}
-.nice-drag-tag::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  padding: 1.5px;
-  border-radius: 5px;
-  background: conic-gradient(
-    from var(--nice-rgb-angle),
-    rgba(96, 165, 250, 0.8),
-    rgba(167, 139, 250, 0.8),
-    rgba(244, 114, 182, 0.7),
-    rgba(52, 211, 153, 0.8),
-    rgba(96, 165, 250, 0.8)
-  );
-  -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  -webkit-mask-composite: xor;
-  mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
-  mask-composite: exclude;
-  opacity: 0;
-  transition: opacity 0.25s ease;
-  pointer-events: none;
-}
-.nice-drag-tag:hover::before,
-.nice-drag-tag.is-dragging::before {
-  opacity: 1;
-  animation: nice-rgb-spin 3.5s linear infinite;
-}
-.nice-drag-tag > .semi-tag {
-  position: relative;
-  z-index: 1;
-  margin: 0 !important;
-}
-`;
-
-const SortableCandidateTag = ({ id, index }) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id });
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.6 : 1,
-    cursor: isDragging ? 'grabbing' : 'grab',
-    display: 'inline-flex',
-    touchAction: 'none',
-    userSelect: 'none',
-  };
-  return (
-    <div
-      ref={setNodeRef}
-      style={style}
-      className={`nice-drag-tag${isDragging ? ' is-dragging' : ''}`}
-      {...attributes}
-      {...listeners}
-    >
-      <Tag color={index === 0 ? 'green' : 'grey'}>
-        #{index + 1} {id}
-      </Tag>
-    </div>
-  );
-};
-
-const CandidateQueueCell = ({ row, onReorder, onReset }) => {
-  const list = Array.isArray(row.candidates) ? row.candidates : [];
-  const isCustom =
-    Array.isArray(row.custom_order) && row.custom_order.length > 0;
-  const total = Number(row.total_candidates || list.length);
-  const hiddenCount = Math.max(0, total - list.length);
-
-  const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 4 } }),
-    useSensor(KeyboardSensor, {
-      coordinateGetter: sortableKeyboardCoordinates,
-    })
-  );
-
-  if (list.length === 0) {
-    return '-';
-  }
-
-  const handleDragEnd = (event) => {
-    const { active, over } = event;
-    if (!over || active.id === over.id) return;
-    const oldIndex = list.indexOf(active.id);
-    const newIndex = list.indexOf(over.id);
-    if (oldIndex < 0 || newIndex < 0 || oldIndex === newIndex) return;
-    const nextList = arrayMove(list, oldIndex, newIndex);
-    onReorder(row.tag, nextList);
-  };
-
-  return (
-    <div
-      style={{
-        display: 'flex',
-        flexWrap: 'wrap',
-        alignItems: 'center',
-        gap: 6,
-      }}
-    >
-      <DndContext
-        sensors={sensors}
-        collisionDetection={closestCenter}
-        onDragEnd={handleDragEnd}
-      >
-        <SortableContext items={list} strategy={rectSortingStrategy}>
-          {list.map((m, idx) => (
-            <SortableCandidateTag key={m} id={m} index={idx} />
-          ))}
-        </SortableContext>
-      </DndContext>
-      {hiddenCount > 0 && (
-        <Tooltip
-          content={`当前共 ${total} 个候选模型，还有 ${hiddenCount} 个未显示；可在「设置 → 候选队列显示数量」调整`}
-        >
-          <Tag color='grey' type='ghost' size='small'>
-            +{hiddenCount}
-          </Tag>
-        </Tooltip>
-      )}
-      {isCustom && (
-        <>
-          <Tooltip content='已手动锁定顺序，榜单同步不会覆盖（下线模型自动跳过，新模型排在末尾）'>
-            <Tag color='orange' type='light' size='small'>
-              <span
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 3 }}
-              >
-                <Lock size={10} /> 手动
-              </span>
-            </Tag>
-          </Tooltip>
-          <Tooltip content='恢复默认自动排序'>
-            <Button
-              size='small'
-              theme='borderless'
-              type='tertiary'
-              icon={<RotateCcw size={13} />}
-              onClick={() => onReset(row.tag)}
-              style={{ padding: '0 4px', height: 22 }}
-            />
-          </Tooltip>
-        </>
-      )}
-    </div>
-  );
-};
-
-const renderMetricIcon = (metric, size = 13) => {
-  if (metric === 'coding') return <Code2 size={size} />;
-  if (metric === 'agentic') return <Bot size={size} />;
-  return <Brain size={size} />;
-};
+import RefFlowWorkbench from './intelligence/RefFlowWorkbench';
 
 const parseCreatorList = (raw) =>
   String(raw || '')
@@ -262,21 +56,37 @@ const parseTagRulesString = (raw) => {
       const arr = JSON.parse(s);
       if (Array.isArray(arr)) {
         return arr
-          .map((r) => ({
-            tag: String(r.tag || '').trim(),
-            metric:
-              r.metric === 'coding' || r.metric === 'agentic'
-                ? r.metric
-                : 'intelligence',
-            creator: String(r.creator || '').trim(),
-            ...(Array.isArray(r.custom_order) && r.custom_order.length > 0
-              ? {
-                  custom_order: r.custom_order
-                    .map((m) => String(m || '').trim())
-                    .filter(Boolean),
-                }
-              : {}),
-          }))
+          .map((r) => {
+            const maxCand = Number(r.max_candidates || 0);
+            const disabledList = Array.isArray(r.disabled_models)
+              ? Array.from(
+                  new Set(
+                    r.disabled_models
+                      .map((m) => String(m || '').trim())
+                      .filter(Boolean)
+                  )
+                )
+              : [];
+            return {
+              tag: String(r.tag || '').trim(),
+              metric:
+                r.metric === 'coding' || r.metric === 'agentic'
+                  ? r.metric
+                  : 'intelligence',
+              creator: String(r.creator || '').trim(),
+              ...(Array.isArray(r.custom_order) && r.custom_order.length > 0
+                ? {
+                    custom_order: r.custom_order
+                      .map((m) => String(m || '').trim())
+                      .filter(Boolean),
+                  }
+                : {}),
+              ...(disabledList.length > 0
+                ? { disabled_models: disabledList }
+                : {}),
+              ...(maxCand > 0 ? { max_candidates: maxCand } : {}),
+            };
+          })
           .filter((r) => r.tag);
       }
     } catch {
@@ -319,18 +129,38 @@ const formatTagRulesString = (rules) =>
         ...(Array.isArray(r.custom_order) && r.custom_order.length > 0
           ? { custom_order: r.custom_order }
           : {}),
+        ...(Array.isArray(r.disabled_models) && r.disabled_models.length > 0
+          ? { disabled_models: r.disabled_models }
+          : {}),
+        ...(Number(r.max_candidates || 0) > 0
+          ? { max_candidates: Number(r.max_candidates) }
+          : {}),
       }))
   );
 
-const { Text, Title } = Typography;
+const { Text } = Typography;
 
-const formatTime = (ts) => {
-  if (!ts) return '从未';
-  try {
-    return new Date(ts * 1000).toLocaleString();
-  } catch {
-    return String(ts);
-  }
+// 全局设置弹窗的表单字段：弹窗内只改 settingsDraft，保存成功后才回写 inputs
+const SETTINGS_DRAFT_DEFAULTS = {
+  'intelligence_setting.source': 'livebench',
+  'intelligence_setting.api_key': '',
+  'intelligence_setting.api_url': 'https://livebench.ai/',
+  'intelligence_setting.sync_interval_hours': 24,
+  'intelligence_setting.exclude_keywords':
+    'mini,nano,lite,flash,haiku,tiny,small',
+  'intelligence_setting.allow_fallback': true,
+  'intelligence_setting.max_fallback_models': 3,
+  'intelligence_setting.max_display_candidates': 8,
+  'intelligence_setting.prefer_search': false,
+};
+
+const pickSettingsDraft = (src) => {
+  const out = {};
+  Object.keys(SETTINGS_DRAFT_DEFAULTS).forEach((k) => {
+    out[k] =
+      src && src[k] !== undefined ? src[k] : SETTINGS_DRAFT_DEFAULTS[k];
+  });
+  return out;
 };
 
 const SOURCE_OPTIONS = [
@@ -348,9 +178,12 @@ const IntelligenceSetting = () => {
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const [ruleSaving, setRuleSaving] = useState(false);
   const [status, setStatus] = useState(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const [modelPageSize, setModelPageSize] = useState(10);
+  const [settingsDraft, setSettingsDraft] = useState(SETTINGS_DRAFT_DEFAULTS);
+  const [selectedTag, setSelectedTag] = useState('');
+  const [modelPageSize, setModelPageSize] = useState(20);
   const [modelSearch, setModelSearch] = useState('');
   const [onlyMatched, setOnlyMatched] = useState(false);
   const [tagEditOpen, setTagEditOpen] = useState(false);
@@ -378,6 +211,13 @@ const IntelligenceSetting = () => {
     'intelligence_setting.prefer_search': false,
   });
 
+  // 正在提交禁用/启用开关的模型集合：提交期间禁用对应行开关，防止连点
+  const [togglingModels, setTogglingModels] = useState(() => new Set());
+  // 最新 tags 字符串：连点开关时同步推进 ref，避免基于旧 state 互相覆盖
+  const tagsRef = useRef(inputs['intelligence_setting.tags']);
+  // tags 写入串行队列：保证连点时按提交顺序落库，最后一次一定生效
+  const tagSaveQueueRef = useRef(Promise.resolve());
+
   const [manualModalOpen, setManualModalOpen] = useState(false);
   const [manualForm, setManualForm] = useState({
     model_name: '',
@@ -396,6 +236,11 @@ const IntelligenceSetting = () => {
         const d = statusRes.data.data;
         setStatus(d);
         if (d?.config) {
+          const serverTags =
+            d.config.tags ||
+            'latest:intelligence,smart:intelligence,smart-code:coding,smart-agent:agentic';
+          // 服务端返回的 tags 是唯一可信来源：同步回 ref
+          tagsRef.current = serverTags;
           setInputs((prev) => ({
             ...prev,
             'intelligence_setting.enabled': Boolean(d.config.enabled),
@@ -405,9 +250,7 @@ const IntelligenceSetting = () => {
               d.config.api_url || 'https://livebench.ai/',
             'intelligence_setting.sync_interval_hours':
               d.config.sync_interval_hours || 24,
-            'intelligence_setting.tags':
-              d.config.tags ||
-              'latest:intelligence,smart:intelligence,smart-code:coding,smart-agent:agentic',
+            'intelligence_setting.tags': serverTags,
             'intelligence_setting.exclude_keywords':
               d.config.exclude_keywords ??
               'mini,nano,lite,flash,haiku,tiny,small',
@@ -436,6 +279,34 @@ const IntelligenceSetting = () => {
   useEffect(() => {
     loadAll();
   }, []);
+
+  // 读取最新 tags（以 ref 为准，避免连点/异步保存期间读到旧 state）
+  const readTags = () => tagsRef.current;
+
+  // 所有 tags 写入都走串行队列：同步推进 ref → 请求按顺序落库
+  const putTags = (nextTagsStr) => {
+    tagsRef.current = nextTagsStr;
+    const run = tagSaveQueueRef.current.then(async () => {
+      try {
+        const res = await API.put('/api/intelligence/settings', {
+          tags: nextTagsStr,
+        });
+        if (res.data?.success) {
+          setInputs((prev) => ({
+            ...prev,
+            'intelligence_setting.tags': nextTagsStr,
+          }));
+          if (res.data.data) setStatus(res.data.data);
+          return { ok: true };
+        }
+        return { ok: false, message: res.data?.message || '保存失败' };
+      } catch {
+        return { ok: false, message: '保存失败' };
+      }
+    });
+    tagSaveQueueRef.current = run.catch(() => ({ ok: false }));
+    return run;
+  };
 
   const handleToggleEnabled = async (checked) => {
     setInputs((prev) => ({
@@ -468,29 +339,36 @@ const IntelligenceSetting = () => {
   const handleSave = async () => {
     setSaving(true);
     try {
+      const d = settingsDraft;
       const payload = {
         enabled: Boolean(inputs['intelligence_setting.enabled']),
-        source: inputs['intelligence_setting.source'] || 'livebench',
-        api_url: inputs['intelligence_setting.api_url'] || '',
+        source: d['intelligence_setting.source'] || 'livebench',
+        api_url: d['intelligence_setting.api_url'] || '',
         sync_interval_hours:
-          Number(inputs['intelligence_setting.sync_interval_hours']) || 24,
-        tags: inputs['intelligence_setting.tags'] || '',
-        exclude_keywords: inputs['intelligence_setting.exclude_keywords'] || '',
-        allow_fallback: Boolean(inputs['intelligence_setting.allow_fallback']),
+          Number(d['intelligence_setting.sync_interval_hours']) || 24,
+        tags: readTags() || '',
+        exclude_keywords: d['intelligence_setting.exclude_keywords'] || '',
+        allow_fallback: Boolean(d['intelligence_setting.allow_fallback']),
         max_fallback_models:
-          Number(inputs['intelligence_setting.max_fallback_models']) || 3,
+          Number(d['intelligence_setting.max_fallback_models']) || 3,
         max_display_candidates:
-          Number(inputs['intelligence_setting.max_display_candidates']) || 8,
-        prefer_search: Boolean(inputs['intelligence_setting.prefer_search']),
+          Number(d['intelligence_setting.max_display_candidates']) || 8,
+        prefer_search: Boolean(d['intelligence_setting.prefer_search']),
       };
-      if (String(inputs['intelligence_setting.api_key'] || '').trim()) {
-        payload.api_key = String(inputs['intelligence_setting.api_key']).trim();
+      if (String(d['intelligence_setting.api_key'] || '').trim()) {
+        payload.api_key = String(d['intelligence_setting.api_key']).trim();
       }
       const res = await API.put('/api/intelligence/settings', payload);
       if (res.data?.success) {
         showSuccess('已保存智能路由配置');
         if (res.data.data) setStatus(res.data.data);
+        // 只有保存成功才把草稿回写到工作台主状态
         setInputs((prev) => ({
+          ...prev,
+          ...pickSettingsDraft(d),
+          'intelligence_setting.api_key': '',
+        }));
+        setSettingsDraft((prev) => ({
           ...prev,
           'intelligence_setting.api_key': '',
         }));
@@ -569,7 +447,7 @@ const IntelligenceSetting = () => {
       showError('标签名不能包含逗号或冒号');
       return;
     }
-    const rules = parseTagRulesString(inputs['intelligence_setting.tags']);
+    const rules = parseTagRulesString(readTags());
     const duplicate = rules.some(
       (r) => r.tag === newTag && (tagEditForm.isAdd || r.tag !== tagEditForm.oldTag)
     );
@@ -577,49 +455,40 @@ const IntelligenceSetting = () => {
       showError(`标签 ${newTag} 已存在`);
       return;
     }
+    if (!tagEditForm.isAdd && newTag === tagEditForm.oldTag) {
+      setTagEditOpen(false);
+      return;
+    }
     const existingRule = !tagEditForm.isAdd
       ? rules.find((r) => r.tag === tagEditForm.oldTag)
       : null;
-    const nextCreator = String(tagEditForm.creator || '').trim();
-    const normalizeCreators = (raw) =>
-      parseCreatorList(raw)
-        .map((c) => c.toLowerCase())
-        .sort()
-        .join(',');
-    const creatorChanged =
-      !tagEditForm.isAdd &&
-      normalizeCreators(existingRule?.creator) !== normalizeCreators(nextCreator);
-    const nextItem = {
-      tag: newTag,
-      metric: tagEditForm.metric,
-      creator: nextCreator,
-      ...(!creatorChanged && existingRule?.custom_order?.length
-        ? { custom_order: existingRule.custom_order }
-        : {}),
-    };
+    const nextItem = tagEditForm.isAdd
+      ? {
+          tag: newTag,
+          metric: tagEditForm.metric,
+          creator: String(tagEditForm.creator || '').trim(),
+        }
+      : {
+          ...existingRule,
+          tag: newTag,
+        };
     const nextRules = tagEditForm.isAdd
       ? [...rules, nextItem]
       : rules.map((r) => (r.tag === tagEditForm.oldTag ? nextItem : r));
     const nextTagsStr = formatTagRulesString(nextRules);
     setTagEditSaving(true);
     try {
-      const res = await API.put('/api/intelligence/settings', {
-        tags: nextTagsStr,
-      });
-      if (res.data?.success) {
-        setInputs((prev) => ({
-          ...prev,
-          'intelligence_setting.tags': nextTagsStr,
-        }));
-        if (res.data.data) setStatus(res.data.data);
+      const r = await putTags(nextTagsStr);
+      if (r.ok) {
+        setSelectedTag(newTag);
         showSuccess(
           tagEditForm.isAdd
             ? `已添加标签：${newTag}`
-            : `已更新标签：${tagEditForm.oldTag} → ${newTag}`
+            : `已重命名标签：${tagEditForm.oldTag} → ${newTag}`
         );
         setTagEditOpen(false);
       } else {
-        showError(res.data?.message || '保存失败');
+        showError(r.message || '保存失败');
       }
     } catch {
       showError('保存标签失败');
@@ -628,8 +497,61 @@ const IntelligenceSetting = () => {
     }
   };
 
+  const handleRenameTag = async (oldTag, rawNewTag) => {
+    const newTag = String(rawNewTag || '').trim();
+    if (!newTag) {
+      showError('标签名不能为空');
+      return false;
+    }
+    if (newTag.includes(',') || newTag.includes(':')) {
+      showError('标签名不能包含逗号或冒号');
+      return false;
+    }
+    if (newTag === oldTag) return true;
+    const rules = parseTagRulesString(readTags());
+    if (rules.some((r) => r.tag === newTag && r.tag !== oldTag)) {
+      showError(`标签 ${newTag} 已存在`);
+      return false;
+    }
+    const existingRule = rules.find((r) => r.tag === oldTag);
+    if (!existingRule) return false;
+    const nextRules = rules.map((r) =>
+      r.tag === oldTag ? { ...existingRule, tag: newTag } : r
+    );
+    const nextTagsStr = formatTagRulesString(nextRules);
+    try {
+      const r = await putTags(nextTagsStr);
+      if (r.ok) {
+        setSelectedTag(newTag);
+        showSuccess(`已重命名标签：${oldTag} → ${newTag}`);
+        return true;
+      }
+      showError(r.message || '保存失败');
+      return false;
+    } catch {
+      showError('保存标签失败');
+      return false;
+    }
+  };
+
+  const confirmDeleteTag = (tagToDelete) => {
+    const rules = parseTagRulesString(readTags());
+    if (rules.length <= 1) {
+      showError('至少保留一个标签');
+      return;
+    }
+    Modal.confirm({
+      title: `确定删除标签「${tagToDelete}」？`,
+      content: '删除后该虚拟模型标签将立即失效，相关手动排序与禁用记录也会一并清除。',
+      okText: '删除',
+      cancelText: '取消',
+      okButtonProps: { type: 'danger', theme: 'solid' },
+      onOk: () => handleDeleteTag(tagToDelete),
+    });
+  };
+
   const handleDeleteTag = async (tagToDelete) => {
-    const rules = parseTagRulesString(inputs['intelligence_setting.tags']);
+    const rules = parseTagRulesString(readTags());
     if (rules.length <= 1) {
       showError('至少保留一个标签');
       return;
@@ -638,19 +560,15 @@ const IntelligenceSetting = () => {
     const nextTagsStr = formatTagRulesString(nextRules);
     setTagEditSaving(true);
     try {
-      const res = await API.put('/api/intelligence/settings', {
-        tags: nextTagsStr,
-      });
-      if (res.data?.success) {
-        setInputs((prev) => ({
-          ...prev,
-          'intelligence_setting.tags': nextTagsStr,
-        }));
-        if (res.data.data) setStatus(res.data.data);
+      const r = await putTags(nextTagsStr);
+      if (r.ok) {
+        if (selectedTag === tagToDelete && nextRules.length > 0) {
+          setSelectedTag(nextRules[0].tag);
+        }
         showSuccess(`已删除标签：${tagToDelete}`);
         setTagEditOpen(false);
       } else {
-        showError(res.data?.message || '删除失败');
+        showError(r.message || '删除失败');
       }
     } catch {
       showError('删除标签失败');
@@ -659,137 +577,133 @@ const IntelligenceSetting = () => {
     }
   };
 
-  const handleReorderTagCandidates = async (tagName, newOrder) => {
-    const rules = parseTagRulesString(inputs['intelligence_setting.tags']);
-    const nextRules = rules.map((r) =>
-      r.tag === tagName ? { ...r, custom_order: newOrder } : r
-    );
+  const saveTagRules = async (nextRules, successMsg) => {
     const nextTagsStr = formatTagRulesString(nextRules);
-    // Optimistically update UI for instant drag feedback
-    setStatus((prev) => {
-      if (!prev || !Array.isArray(prev.tags)) return prev;
-      return {
-        ...prev,
-        tags: prev.tags.map((t) =>
-          t.tag === tagName
-            ? { ...t, candidates: newOrder, custom_order: newOrder }
-            : t
-        ),
-      };
+    const r = await putTags(nextTagsStr);
+    if (r.ok) {
+      if (successMsg) showSuccess(successMsg);
+      return true;
+    }
+    showError(r.message || '保存失败');
+    await loadAll();
+    return false;
+  };
+
+  const handleSaveRuleDraft = async (tagName, patchObj) => {
+    setRuleSaving(true);
+    try {
+      const rules = parseTagRulesString(readTags());
+      const nextRules = rules.map((r) => {
+        if (r.tag !== tagName) return r;
+        const merged = { ...r, ...patchObj };
+        if (patchObj.creator !== undefined) {
+          const normalizeCreators = (raw) =>
+            parseCreatorList(raw)
+              .map((c) => c.toLowerCase())
+              .sort()
+              .join(',');
+          if (
+            normalizeCreators(r.creator) !== normalizeCreators(patchObj.creator)
+          ) {
+            // 只清手动排序；用户的 disabled_models 是独立偏好，不随厂商范围变化而丢失
+            delete merged.custom_order;
+          }
+        }
+        if (patchObj.custom_order === undefined) {
+          delete merged.custom_order;
+        }
+        if (!merged.max_candidates || Number(merged.max_candidates) <= 0) {
+          delete merged.max_candidates;
+        }
+        return merged;
+      });
+      return await saveTagRules(nextRules, `路由已保存 · ${tagName}`);
+    } finally {
+      setRuleSaving(false);
+    }
+  };
+
+  const handleToggleModelDisabled = async (tagName, modelName, disable) => {
+    const rules = parseTagRulesString(readTags());
+    const nextRules = rules.map((r) => {
+      if (r.tag !== tagName) return r;
+      const current = Array.isArray(r.disabled_models) ? r.disabled_models : [];
+      const nextDisabled = disable
+        ? Array.from(new Set([...current, modelName]))
+        : current.filter((m) => m !== modelName);
+      const next = { ...r };
+      if (nextDisabled.length > 0) {
+        next.disabled_models = nextDisabled;
+      } else {
+        delete next.disabled_models;
+      }
+      return next;
+    });
+    setTogglingModels((prev) => {
+      const next = new Set(prev);
+      next.add(modelName);
+      return next;
     });
     try {
-      const res = await API.put('/api/intelligence/settings', {
-        tags: nextTagsStr,
+      await saveTagRules(
+        nextRules,
+        disable ? `已禁用 ${modelName}` : `已启用 ${modelName}`
+      );
+    } finally {
+      setTogglingModels((prev) => {
+        const next = new Set(prev);
+        next.delete(modelName);
+        return next;
       });
-      if (res.data?.success) {
-        setInputs((prev) => ({
-          ...prev,
-          'intelligence_setting.tags': nextTagsStr,
-        }));
-        if (res.data.data) setStatus(res.data.data);
-        showSuccess(`已保存「${tagName}」的手动排序`);
-      } else {
-        showError(res.data?.message || '保存排序失败');
-        await loadAll();
-      }
-    } catch {
-      showError('保存排序失败');
-      await loadAll();
+    }
+  };
+
+  // 一键启用当前标签下所有已禁用模型（直接执行，不弹确认）
+  const handleEnableAllModels = async (tagName) => {
+    const rules = parseTagRulesString(readTags());
+    const target = rules.find((r) => r.tag === tagName);
+    const pending = Array.isArray(target?.disabled_models)
+      ? target.disabled_models.slice()
+      : [];
+    if (pending.length === 0) return true;
+    const nextRules = rules.map((r) => {
+      if (r.tag !== tagName) return r;
+      const { disabled_models, ...rest } = r;
+      return rest;
+    });
+    setTogglingModels((prev) => {
+      const next = new Set(prev);
+      pending.forEach((m) => next.add(m));
+      return next;
+    });
+    try {
+      return await saveTagRules(
+        nextRules,
+        `已启用「${tagName}」的全部 ${pending.length} 个模型`
+      );
+    } finally {
+      setTogglingModels((prev) => {
+        const next = new Set(prev);
+        pending.forEach((m) => next.delete(m));
+        return next;
+      });
     }
   };
 
   const handleResetTagOrder = async (tagName) => {
-    const rules = parseTagRulesString(inputs['intelligence_setting.tags']);
+    const rules = parseTagRulesString(readTags());
     const nextRules = rules.map((r) => {
       if (r.tag !== tagName) return r;
       const { custom_order, ...rest } = r;
       return rest;
     });
-    const nextTagsStr = formatTagRulesString(nextRules);
-    try {
-      const res = await API.put('/api/intelligence/settings', {
-        tags: nextTagsStr,
-      });
-      if (res.data?.success) {
-        setInputs((prev) => ({
-          ...prev,
-          'intelligence_setting.tags': nextTagsStr,
-        }));
-        if (res.data.data) setStatus(res.data.data);
-        showSuccess(`已恢复「${tagName}」为默认自动排序`);
-      } else {
-        showError(res.data?.message || '恢复默认失败');
-      }
-    } catch {
-      showError('恢复默认失败');
-    }
+    return await saveTagRules(
+      nextRules,
+      `已恢复「${tagName}」为默认自动排序`
+    );
   };
 
-  const tagColumns = [
-    {
-      title: '模型标签',
-      dataIndex: 'tag',
-      render: (v, row) => (
-        <Tag
-          color='blue'
-          style={{ cursor: 'pointer' }}
-          suffixIcon={<Pencil size={12} style={{ opacity: 0.75 }} />}
-          onClick={() => {
-            setTagEditForm({
-              isAdd: false,
-              oldTag: v,
-              tag: v,
-              metric: row.metric || 'intelligence',
-              creator: row.creator || '',
-            });
-            setTagEditOpen(true);
-          }}
-        >
-          {v}
-        </Tag>
-      ),
-    },
-    {
-      title: '排序指标',
-      dataIndex: 'metric',
-      render: (v) => (
-        <Tag color='cyan'>
-          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-            {renderMetricIcon(v, 12)}
-            {v === 'coding' ? '代码 (coding)' : v === 'agentic' ? '智能体 (agentic)' : '综合智力 (intelligence)'}
-          </span>
-        </Tag>
-      ),
-    },
-    {
-      title: '厂商范围',
-      dataIndex: 'creator',
-      render: (v) => {
-        const list = parseCreatorList(v);
-        if (list.length === 0) return <Tag color='grey'>全部厂商</Tag>;
-        return (
-          <Space wrap size={4}>
-            {list.map((c) => (
-              <Tag key={c} color='indigo'>
-                {c}
-              </Tag>
-            ))}
-          </Space>
-        );
-      },
-    },
-    {
-      title: '顺延候选队列',
-      dataIndex: 'candidates',
-      render: (_list, row) => (
-        <CandidateQueueCell
-          row={row}
-          onReorder={handleReorderTagCandidates}
-          onReset={handleResetTagOrder}
-        />
-      ),
-    },
-  ];
+  const tagList = Array.isArray(status?.tags) ? status.tags : [];
 
   const enabledModelSet = React.useMemo(
     () => new Set(status?.enabled_models || []),
@@ -818,6 +732,7 @@ const IntelligenceSetting = () => {
           intelligence_score: item.intelligence_score || 0,
           coding_score: item.coding_score || 0,
           agentic_score: item.agentic_score || 0,
+          output_speed: item.output_speed || 0,
           source: item.source,
           manual_locked: Boolean(item.manual_locked),
           primary_model_name: item.model_name,
@@ -836,6 +751,7 @@ const IntelligenceSetting = () => {
         g.intelligence_score = item.intelligence_score || 0;
         g.coding_score = item.coding_score || 0;
         g.agentic_score = item.agentic_score || 0;
+        g.output_speed = item.output_speed || 0;
         g.source = item.source;
         g.manual_locked = Boolean(item.manual_locked);
         g.primary_model_name = item.model_name;
@@ -873,366 +789,88 @@ const IntelligenceSetting = () => {
     });
   }, [rankedModels, modelSearch, onlyMatched]);
 
-  const modelColumns = [
-    {
-      title: '排行榜',
-      dataIndex: 'board_name',
-      render: (v, row) => {
-        const baseStyle = {
-          minWidth: 34,
-          justifyContent: 'center',
-        };
-        const rankStyle =
-          row.rank === 1
-            ? { ...baseStyle, backgroundColor: '#111827', color: '#f9fafb', fontWeight: 600 }
-            : row.rank === 2
-            ? { ...baseStyle, backgroundColor: 'rgba(17, 24, 39, 0.72)', color: 'rgba(243, 244, 246, 0.92)', fontWeight: 600 }
-            : row.rank === 3
-            ? { ...baseStyle, backgroundColor: 'rgba(17, 24, 39, 0.48)', color: 'rgba(229, 231, 235, 0.85)', fontWeight: 600 }
-            : baseStyle;
-        return (
-          <Space size={8}>
-            <span style={{ position: 'relative', display: 'inline-flex', alignItems: 'center' }}>
-              {row.rank === 1 && (
-                <Crown
-                  size={12}
-                  color='#d97706'
-                  fill='#fbbf24'
-                  style={{
-                    position: 'absolute',
-                    top: -7,
-                    left: -5,
-                    transform: 'rotate(-20deg)',
-                    pointerEvents: 'none',
-                    zIndex: 1,
-                  }}
-                />
-              )}
-              <Tag
-                size='small'
-                color='grey'
-                type={row.rank <= 3 ? 'solid' : 'light'}
-                style={rankStyle}
-              >
-                #{row.rank}
-              </Tag>
-            </span>
-            <Text strong>{v || '-'}</Text>
-          </Space>
-        );
-      },
-    },
-    {
-      title: '渠道模型名',
-      dataIndex: 'matched_models',
-      render: (list) => {
-        if (!Array.isArray(list) || list.length === 0) {
-          return <Text type='tertiary'>未匹配</Text>;
-        }
-        const first = list[0];
-        const extra = list.length - 1;
-        const popoverContent = (
-          <div style={{ padding: '4px 2px', maxWidth: 360 }}>
-            <div style={{ fontSize: 12, color: 'var(--semi-color-text-2)', marginBottom: 6 }}>
-              已匹配 {list.length} 个渠道模型：
-            </div>
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
-              {list.map((m) => (
-                <Tag key={m} color='green' type='light' style={{ alignSelf: 'flex-start' }}>
-                  {m}
-                </Tag>
-              ))}
-            </div>
-          </div>
-        );
-        return (
-          <Popover content={popoverContent} trigger='hover' position='top'>
-            <div style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}>
-              <Tag color='green' type='light'>
-                {first}
-              </Tag>
-              {extra > 0 && (
-                <Tag color='teal' type='solid'>
-                  +{extra}
-                </Tag>
-              )}
-            </div>
-          </Popover>
-        );
-      },
-    },
-    {
-      title: (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <Brain size={14} /> 综合智力
-        </span>
-      ),
-      dataIndex: 'intelligence_score',
-      render: (v) => Number(v || 0).toFixed(1),
-    },
-    {
-      title: (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <Code2 size={14} /> 代码分
-        </span>
-      ),
-      dataIndex: 'coding_score',
-      render: (v) => Number(v || 0).toFixed(1),
-    },
-    {
-      title: (
-        <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-          <Bot size={14} /> Agent分
-        </span>
-      ),
-      dataIndex: 'agentic_score',
-      render: (v) => Number(v || 0).toFixed(1),
-    },
-    {
-      title: '操作',
-      dataIndex: 'id',
-      render: (id, row) => (
-        <Space>
-          <Button
-            size='small'
-            type='tertiary'
-            onClick={() => {
-              setManualForm({
-                model_name: row.matched_models?.[0] || row.primary_model_name,
-                intelligence_score: row.intelligence_score || 0,
-                coding_score: row.coding_score || 0,
-                agentic_score: row.agentic_score || 0,
-                output_speed: 0,
-                manual_locked: true,
-              });
-              setManualModalOpen(true);
-            }}
-          >
-            改分
-          </Button>
-          <Button
-            size='small'
-            type='danger'
-            theme='light'
-            onClick={() => handleDeleteModel(id)}
-          >
-            删除
-          </Button>
-        </Space>
-      ),
-    },
-  ];
-
-  const logColumns = [
-    {
-      title: '时间',
-      dataIndex: 'time',
-      width: 180,
-      render: (v) => formatTime(v),
-    },
-    {
-      title: '级别',
-      dataIndex: 'level',
-      width: 90,
-      render: (v) => (
-        <Tag color={v === 'error' ? 'red' : v === 'warn' ? 'orange' : 'green'}>
-          {v}
-        </Tag>
-      ),
-    },
-    { title: '消息', dataIndex: 'message' },
-  ];
+  const allowFallback = Boolean(inputs['intelligence_setting.allow_fallback']);
+  const globalLimit = allowFallback
+    ? Number(inputs['intelligence_setting.max_fallback_models'] || 3)
+    : 1;
 
   return (
     <Spin spinning={loading} size='large'>
-      <style>{DRAG_TAG_RGB_CSS}</style>
-      <Card style={{ marginTop: '10px' }}>
-        <div
-          style={{
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: 12,
-          }}
-        >
-          <Space size='medium' wrap>
-            <Title heading={5} style={{ margin: 0 }}>
-              智能路由
-            </Title>
-            <Switch
-              checked={inputs['intelligence_setting.enabled']}
-              onChange={handleToggleEnabled}
-            />
-            <Tooltip
-              content={
-                !status?.last_sync_time
-                  ? '尚未同步过榜单'
-                  : status?.last_sync_ok
-                  ? status?.last_sync_msg || '上次同步成功'
-                  : status?.last_sync_msg || '上次同步失败，可查看同步日志'
-              }
-            >
-              <span
-                style={{
-                  display: 'inline-flex',
-                  alignItems: 'center',
-                  gap: 6,
-                  cursor: 'default',
-                }}
-              >
-                <span
-                  style={{
-                    width: 8,
-                    height: 8,
-                    borderRadius: '50%',
-                    display: 'inline-block',
-                    backgroundColor: !status?.last_sync_time
-                      ? '#9ca3af'
-                      : status?.last_sync_ok
-                      ? '#22c55e'
-                      : '#ef4444',
-                  }}
-                />
-                <Text type='tertiary' size='small'>
-                  {status?.release_date ? `期号 ${status.release_date} · ` : ''}
-                  上次同步：{formatTime(status?.last_sync_time)}
-                </Text>
-              </span>
-            </Tooltip>
-          </Space>
-          <Space>
-            <Button theme='solid' loading={syncing} onClick={handleSyncNow}>
-              立即同步
-            </Button>
-            <Button type='tertiary' onClick={() => setSettingsOpen(true)}>
-              设置
-            </Button>
-          </Space>
-        </div>
-
-        <Divider margin='16px' />
-
-        <Space size='medium' align='center' style={{ marginBottom: 10 }}>
-          <Title heading={6} style={{ margin: 0 }}>
-            当前标签
-          </Title>
-          <Button
-            size='small'
-            type='tertiary'
-            icon={<Plus size={14} />}
-            onClick={() => {
-              setTagEditForm({
-                isAdd: true,
-                oldTag: '',
-                tag: '',
-                metric: 'intelligence',
-                creator: '',
-              });
-              setTagEditOpen(true);
-            }}
-          >
-            添加标签
-          </Button>
-        </Space>
-        <Table
-          size='small'
-          pagination={false}
-          rowKey='tag'
-          columns={tagColumns}
-          dataSource={status?.tags || []}
-          empty={<Text type='tertiary'>暂无标签数据</Text>}
-        />
-
-        <div style={{ marginTop: 20 }}>
-          <Tabs
-            type='line'
-            tabBarExtraContent={
-              <Button
-                size='small'
-                type='tertiary'
-                icon={<Plus size={14} />}
-                onClick={() => {
-                  setManualForm({
-                    model_name: '',
-                    intelligence_score: 0,
-                    coding_score: 0,
-                    agentic_score: 0,
-                    output_speed: 0,
-                    manual_locked: true,
-                  });
-                  setManualModalOpen(true);
-                }}
-              >
-                添加评分
-              </Button>
-            }
-          >
-            <TabPane
-              tab={`模型排行 (${filteredRankedModels.length})`}
-              itemKey='models'
-            >
-              <div
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 12,
-                  marginBottom: 10,
-                  flexWrap: 'wrap',
-                }}
-              >
-                <Input
-                  showClear
-                  placeholder='搜索榜单名或渠道模型名...'
-                  style={{ width: 260 }}
-                  value={modelSearch}
-                  onChange={(v) => setModelSearch(v)}
-                />
-                <Space size={6}>
-                  <Switch
-                    size='small'
-                    checked={onlyMatched}
-                    onChange={(v) => setOnlyMatched(v)}
-                  />
-                  <Text size='small'>仅看已匹配</Text>
-                </Space>
-              </div>
-              <Table
-                size='small'
-                pagination={{
-                  pageSize: modelPageSize,
-                  showSizeChanger: true,
-                  pageSizeOpts: [10, 20, 50, 100],
-                  onPageSizeChange: (size) => setModelPageSize(size),
-                }}
-                rowKey='key'
-                columns={modelColumns}
-                dataSource={filteredRankedModels}
-                empty={
-                  <Text type='tertiary'>
-                    {modelSearch || onlyMatched
-                      ? '没有符合筛选条件的模型'
-                      : '还没有评分数据，点右上角「立即同步」拉取最新榜单'}
-                  </Text>
-                }
-              />
-            </TabPane>
-            <TabPane
-              tab={`同步日志 (${status?.logs?.length || 0})`}
-              itemKey='logs'
-            >
-              <Table
-                size='small'
-                pagination={{ pageSize: 10 }}
-                rowKey={(r) => `${r.time}-${r.message}`}
-                columns={logColumns}
-                dataSource={status?.logs || []}
-                empty={<Text type='tertiary'>暂无同步日志</Text>}
-              />
-            </TabPane>
-          </Tabs>
-        </div>
-      </Card>
+      <RefFlowWorkbench
+        status={status}
+        globalEnabled={Boolean(inputs['intelligence_setting.enabled'])}
+        globalLimit={globalLimit}
+        allowFallback={allowFallback}
+        syncing={syncing}
+        saving={ruleSaving}
+        tagList={tagList}
+        selectedTag={selectedTag}
+        onSelectTag={setSelectedTag}
+        onToggleGlobal={handleToggleEnabled}
+        onSyncNow={handleSyncNow}
+        onOpenSettings={() => {
+          // 每次打开弹窗都从主状态拷贝一份独立草稿，取消不污染主状态
+          setSettingsDraft(pickSettingsDraft(inputs));
+          setSettingsOpen(true);
+        }}
+        onOpenAddTag={() => {
+          setTagEditForm({
+            isAdd: true,
+            oldTag: '',
+            tag: '',
+            metric: 'intelligence',
+            creator: '',
+          });
+          setTagEditOpen(true);
+        }}
+        onOpenEditTag={(t) => {
+          setTagEditForm({
+            isAdd: false,
+            oldTag: t.tag,
+            tag: t.tag,
+            metric: t.metric || 'intelligence',
+            creator: t.creator || '',
+          });
+          setTagEditOpen(true);
+        }}
+        onRenameTag={handleRenameTag}
+        onDeleteTag={confirmDeleteTag}
+        onSaveRuleDraft={handleSaveRuleDraft}
+        onResetOrder={handleResetTagOrder}
+        onToggleModelDisabled={handleToggleModelDisabled}
+        onEnableAllModels={handleEnableAllModels}
+        togglingModels={togglingModels}
+        filteredRankedModels={filteredRankedModels}
+        modelSearch={modelSearch}
+        onModelSearchChange={setModelSearch}
+        onlyMatched={onlyMatched}
+        onOnlyMatchedChange={setOnlyMatched}
+        modelPageSize={modelPageSize}
+        onModelPageSizeChange={setModelPageSize}
+        onOpenManualAdd={() => {
+          setManualForm({
+            model_name: '',
+            intelligence_score: 0,
+            coding_score: 0,
+            agentic_score: 0,
+            output_speed: 0,
+            manual_locked: true,
+          });
+          setManualModalOpen(true);
+        }}
+        onOpenEditScore={(row) => {
+          setManualForm({
+            model_name: row.matched_models?.[0] || row.primary_model_name,
+            intelligence_score: row.intelligence_score || 0,
+            coding_score: row.coding_score || 0,
+            agentic_score: row.agentic_score || 0,
+            output_speed: row.output_speed || 0,
+            manual_locked: true,
+          });
+          setManualModalOpen(true);
+        }}
+        onDeleteModel={handleDeleteModel}
+      />
 
       <Modal
         title='智能路由设置'
@@ -1249,9 +887,9 @@ const IntelligenceSetting = () => {
               <Select
                 style={{ width: '100%', marginTop: 6 }}
                 optionList={SOURCE_OPTIONS}
-                value={inputs['intelligence_setting.source']}
+                value={settingsDraft['intelligence_setting.source']}
                 onChange={(v) =>
-                  setInputs((prev) => ({
+                  setSettingsDraft((prev) => ({
                     ...prev,
                     'intelligence_setting.source': v,
                     'intelligence_setting.api_url':
@@ -1266,9 +904,9 @@ const IntelligenceSetting = () => {
               <Text strong>数据源地址</Text>
               <Input
                 style={{ marginTop: 6 }}
-                value={inputs['intelligence_setting.api_url']}
+                value={settingsDraft['intelligence_setting.api_url']}
                 onChange={(v) =>
-                  setInputs((prev) => ({
+                  setSettingsDraft((prev) => ({
                     ...prev,
                     'intelligence_setting.api_url': v,
                   }))
@@ -1277,7 +915,7 @@ const IntelligenceSetting = () => {
             </Col>
           </Row>
 
-          {inputs['intelligence_setting.source'] === 'artificialanalysis' && (
+          {settingsDraft['intelligence_setting.source'] === 'artificialanalysis' && (
             <div style={{ width: '100%' }}>
               <Text strong>API Key</Text>
               <Input
@@ -1288,9 +926,9 @@ const IntelligenceSetting = () => {
                     ? '已保存（留空则保持不变）'
                     : '请输入 x-api-key'
                 }
-                value={inputs['intelligence_setting.api_key']}
+                value={settingsDraft['intelligence_setting.api_key']}
                 onChange={(v) =>
-                  setInputs((prev) => ({
+                  setSettingsDraft((prev) => ({
                     ...prev,
                     'intelligence_setting.api_key': v,
                   }))
@@ -1300,33 +938,12 @@ const IntelligenceSetting = () => {
           )}
 
           <div style={{ width: '100%' }}>
-            <Text strong>标签规则</Text>
-            <Input
-              style={{ marginTop: 6 }}
-              value={inputs['intelligence_setting.tags']}
-              onChange={(v) =>
-                setInputs((prev) => ({
-                  ...prev,
-                  'intelligence_setting.tags': v,
-                }))
-              }
-            />
-            <Text
-              type='tertiary'
-              size='small'
-              style={{ display: 'block', marginTop: 4 }}
-            >
-              写法：标签名:维度，逗号隔开。维度支持 intelligence（综合）、coding（代码）、agentic（智能体）
-            </Text>
-          </div>
-
-          <div style={{ width: '100%' }}>
             <Text strong>模型版本排除词</Text>
             <Input
               style={{ marginTop: 6 }}
-              value={inputs['intelligence_setting.exclude_keywords']}
+              value={settingsDraft['intelligence_setting.exclude_keywords']}
               onChange={(v) =>
-                setInputs((prev) => ({
+                setSettingsDraft((prev) => ({
                   ...prev,
                   'intelligence_setting.exclude_keywords': v,
                 }))
@@ -1348,9 +965,9 @@ const IntelligenceSetting = () => {
                 style={{ width: '100%', marginTop: 6 }}
                 min={1}
                 max={168}
-                value={inputs['intelligence_setting.sync_interval_hours']}
+                value={settingsDraft['intelligence_setting.sync_interval_hours']}
                 onChange={(v) =>
-                  setInputs((prev) => ({
+                  setSettingsDraft((prev) => ({
                     ...prev,
                     'intelligence_setting.sync_interval_hours': v || 24,
                   }))
@@ -1363,9 +980,9 @@ const IntelligenceSetting = () => {
                 style={{ width: '100%', marginTop: 6 }}
                 min={1}
                 max={20}
-                value={inputs['intelligence_setting.max_fallback_models']}
+                value={settingsDraft['intelligence_setting.max_fallback_models']}
                 onChange={(v) =>
-                  setInputs((prev) => ({
+                  setSettingsDraft((prev) => ({
                     ...prev,
                     'intelligence_setting.max_fallback_models': v || 3,
                   }))
@@ -1378,14 +995,21 @@ const IntelligenceSetting = () => {
                 style={{ width: '100%', marginTop: 6 }}
                 min={1}
                 max={100}
-                value={inputs['intelligence_setting.max_display_candidates']}
+                value={settingsDraft['intelligence_setting.max_display_candidates']}
                 onChange={(v) =>
-                  setInputs((prev) => ({
+                  setSettingsDraft((prev) => ({
                     ...prev,
                     'intelligence_setting.max_display_candidates': v || 8,
                   }))
                 }
               />
+              <Text
+                type='tertiary'
+                size='small'
+                style={{ display: 'block', marginTop: 4 }}
+              >
+                候选队列默认只展示前 N 个，其余折叠为「展开全部 (+N)」
+              </Text>
             </Col>
             <Col
               span={6}
@@ -1398,9 +1022,9 @@ const IntelligenceSetting = () => {
               <Space>
                 <Text strong>失败自动顺延</Text>
                 <Switch
-                  checked={inputs['intelligence_setting.allow_fallback']}
+                  checked={settingsDraft['intelligence_setting.allow_fallback']}
                   onChange={(v) =>
-                    setInputs((prev) => ({
+                    setSettingsDraft((prev) => ({
                       ...prev,
                       'intelligence_setting.allow_fallback': v,
                     }))
@@ -1413,9 +1037,9 @@ const IntelligenceSetting = () => {
             <Space>
               <Text strong>同型号优先带 search 版本</Text>
               <Switch
-                checked={inputs['intelligence_setting.prefer_search']}
+                checked={settingsDraft['intelligence_setting.prefer_search']}
                 onChange={(v) =>
-                  setInputs((prev) => ({
+                  setSettingsDraft((prev) => ({
                     ...prev,
                     'intelligence_setting.prefer_search': v,
                   }))
@@ -1516,11 +1140,14 @@ const IntelligenceSetting = () => {
               }
             />
           </Space>
+          <Text type='tertiary' size='small'>
+            改分后将手动锁定该模型，不再随榜单同步
+          </Text>
         </Space>
       </Modal>
 
       <Modal
-        title={tagEditForm.isAdd ? '添加标签' : `编辑标签：${tagEditForm.oldTag}`}
+        title={tagEditForm.isAdd ? '新建路由标签' : `重命名标签：${tagEditForm.oldTag}`}
         visible={tagEditOpen}
         width={400}
         confirmLoading={tagEditSaving}
@@ -1539,7 +1166,10 @@ const IntelligenceSetting = () => {
                 type='danger'
                 theme='light'
                 loading={tagEditSaving}
-                onClick={() => handleDeleteTag(tagEditForm.oldTag)}
+                onClick={() => {
+                  setTagEditOpen(false);
+                  confirmDeleteTag(tagEditForm.oldTag);
+                }}
               >
                 删除标签
               </Button>
@@ -1551,7 +1181,7 @@ const IntelligenceSetting = () => {
                 loading={tagEditSaving}
                 onClick={handleSaveTagEdit}
               >
-                保存
+                {tagEditForm.isAdd ? '创建' : '保存'}
               </Button>
             </Space>
           </div>
@@ -1567,38 +1197,47 @@ const IntelligenceSetting = () => {
                 setTagEditForm((prev) => ({ ...prev, tag: v }))
               }
               placeholder='例如：top 或 smart'
+              onEnterPress={handleSaveTagEdit}
             />
           </div>
-          <div style={{ width: '100%' }}>
-            <Text strong>排序维度</Text>
-            <Select
-              style={{ width: '100%', marginTop: 6 }}
-              optionList={METRIC_OPTIONS}
-              value={tagEditForm.metric}
-              onChange={(v) =>
-                setTagEditForm((prev) => ({ ...prev, metric: v }))
-              }
-            />
-          </div>
-          <div style={{ width: '100%' }}>
-            <Text strong>厂商范围</Text>
-            <Select
-              multiple
-              filter
-              showClear
-              placeholder='全部厂商（留空默认）'
-              style={{ width: '100%', marginTop: 6 }}
-              optionList={(status?.creators || []).map((c) => ({
-                value: c,
-                label: c,
-              }))}
-              value={parseCreatorList(tagEditForm.creator)}
-              onChange={(vals) => {
-                const arr = Array.isArray(vals) ? vals : [];
-                setTagEditForm((prev) => ({ ...prev, creator: arr.join(',') }));
-              }}
-            />
-          </div>
+          {tagEditForm.isAdd ? (
+            <>
+              <div style={{ width: '100%' }}>
+                <Text strong>排序维度</Text>
+                <Select
+                  style={{ width: '100%', marginTop: 6 }}
+                  optionList={METRIC_OPTIONS}
+                  value={tagEditForm.metric}
+                  onChange={(v) =>
+                    setTagEditForm((prev) => ({ ...prev, metric: v }))
+                  }
+                />
+              </div>
+              <div style={{ width: '100%' }}>
+                <Text strong>厂商范围</Text>
+                <Select
+                  multiple
+                  filter
+                  showClear
+                  placeholder='全部厂商（留空默认）'
+                  style={{ width: '100%', marginTop: 6 }}
+                  optionList={(status?.creators || []).map((c) => ({
+                    value: c,
+                    label: c,
+                  }))}
+                  value={parseCreatorList(tagEditForm.creator)}
+                  onChange={(vals) => {
+                    const arr = Array.isArray(vals) ? vals : [];
+                    setTagEditForm((prev) => ({ ...prev, creator: arr.join(',') }));
+                  }}
+                />
+              </div>
+            </>
+          ) : (
+            <Text type='tertiary' size='small'>
+              排序维度、顺延上限和厂商范围可直接在中间规则卡片中调整并保存。
+            </Text>
+          )}
         </Space>
       </Modal>
     </Spin>

@@ -1,5 +1,22 @@
 # Changelog
 
+## [main] - 2027-01-01
+
+### 智能路由：三栏连线工作台改版与逻辑修复
+- **全新三栏连线工作台（`RefFlowWorkbench.jsx`、`RefFlowWorkbench.css`、`IntelligenceSetting.jsx`）**：
+  - 将原「表格 + 弹窗」升级为「路由标签 → 路由规则 → 候选队列」三栏 SVG 连线工作台，直观呈现首选/顺延/备用路由关系；
+  - 新增 per-tag **模型禁用（`disabled_models`）** 与 **独立顺延上限（`max_candidates`）**（`TagRule` 可选字段，完全兼容旧配置）：右侧候选队列支持行内开关屏蔽、状态筛选（全部 / 生效中 / 已禁用 / 备用）、一键「全部启用」、行尾展示当前维度分数，以及非预设顺延上限显示；
+  - 左侧路由标签无可用模型时，右侧计数 `0` 自动标红提示（悬停提示“当前无可用模型”）；
+  - 后端 `GetBoundChannelsByModelsMap`（`model/model_meta.go`）补充渠道 `id` 并按 `channels.id` 排序，`IntelligenceStatus` 返回模型绑定渠道列表。
+- **数据与交互逻辑修复**：
+  - **手动改分保留榜单元数据**：新增 `model.UpdateManualModelIntelligence`，手动改分仅更新分数字段与 `manual_locked`，不再清空 `matched_source_name` / `matched_source_slug` / `creator`，弹窗同步带回原 `output_speed`；
+  - **统一状态页与实际路由排序**：`service/intelligence_sync.go` 抽取公共 `compareCandidate` 比较函数，补齐状态页 `sortScored` 缺失的 `output_speed` 排序级；
+  - **tags 服务端校验**：`setting/intelligence_setting/config.go` 修复非法 JSON 降级为逗号拆分的缺陷，新增 `ValidateTagRulesRaw` 在保存前拒绝非法 JSON、空标签或重名标签；
+  - **前端状态与防误触**：全局设置弹窗改用独立草稿（取消不污染主状态）；候选开关采用串行队列 + 行内禁用防连点覆盖；修改排序维度不再误固化 `custom_order`；榜单删除增加二次确认；标签重命名改为回车/确认提交（失焦取消）。
+- **页面布局与中文文案调整**：
+  - `PageLayout.jsx` 与 `pages/Intelligence/index.jsx` 优化智能路由页面全屏无内边距展示；
+  - `zh-CN.json`、`zh-TW.json` 将「操练场」调整为「对话」（对应功能分组调整为「对话和聊天功能」）。
+
 ## [main] - 2026-12-25
 
 ### 界面优化

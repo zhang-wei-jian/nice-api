@@ -27,15 +27,25 @@ type IntelligenceSyncLog struct {
 	Message string `json:"message"`
 }
 
+type CandidateScoreItem struct {
+	ModelName string               `json:"model_name"`
+	Score     float64              `json:"score"`
+	Disabled  bool                 `json:"disabled,omitempty"`
+	Channels  []model.BoundChannel `json:"channels,omitempty"`
+}
+
 type IntelligenceTagResolution struct {
-	Tag             string   `json:"tag"`
-	Metric          string   `json:"metric"`
-	Creator         string   `json:"creator"`
-	Winner          string   `json:"winner"`
-	WinnerScore     float64  `json:"winner_score"`
-	Candidates      []string `json:"candidates"`
-	TotalCandidates int      `json:"total_candidates"`
-	CustomOrder     []string `json:"custom_order,omitempty"`
+	Tag             string               `json:"tag"`
+	Metric          string               `json:"metric"`
+	Creator         string               `json:"creator"`
+	Winner          string               `json:"winner"`
+	WinnerScore     float64              `json:"winner_score"`
+	Candidates      []string             `json:"candidates"`
+	TotalCandidates int                  `json:"total_candidates"`
+	CustomOrder     []string             `json:"custom_order,omitempty"`
+	DisabledModels  []string             `json:"disabled_models,omitempty"`
+	MaxCandidates   int                  `json:"max_candidates,omitempty"`
+	CandidateItems  []CandidateScoreItem `json:"candidate_items,omitempty"`
 }
 
 type IntelligenceConfigView struct {
@@ -67,6 +77,7 @@ type IntelligenceStatus struct {
 	EnabledModels   []string                    `json:"enabled_models"`
 	Models          []*model.ModelIntelligence  `json:"models"`
 	Logs            []IntelligenceSyncLog       `json:"logs"`
+	ModelChannels   map[string][]model.BoundChannel `json:"model_channels,omitempty"`
 }
 
 type benchModelEntry struct {
@@ -227,11 +238,71 @@ func buildCustomOrderRank(customOrder []string) map[string]int {
 	return ranks
 }
 
+func buildStringSet(items []string) map[string]bool {
+	if len(items) == 0 {
+		return nil
+	}
+	set := make(map[string]bool, len(items))
+	for _, s := range items {
+		s = strings.TrimSpace(s)
+		if s != "" {
+			set[s] = true
+		}
+	}
+	if len(set) == 0 {
+		return nil
+	}
+	return set
+}
+
 func matchCreatorFilter(creator string, filter map[string]bool) bool {
 	if len(filter) == 0 {
 		return true
 	}
 	return filter[strings.ToLower(strings.TrimSpace(creator))]
+}
+
+// intelligenceCandidate is one routing candidate, either resolved live (ResolveIntelligenceTagCandidates)
+// or rendered on the admin status page (GetIntelligenceStatus).
+type intelligenceCandidate struct {
+	name     string
+	score    float64
+	speed    float64
+	disabled bool
+}
+
+// compareCandidate is the single source of truth for candidate ordering. Both the live routing
+// and the status page must call it so the displayed order always matches the actual routing order.
+// Priority: custom_order -> score -> prefer_search -> output_speed -> model version -> name.
+func compareCandidate(a, b intelligenceCandidate, customRank map[string]int, preferSearch bool) bool {
+	if customRank != nil {
+		ra, oka := customRank[a.name]
+		rb, okb := customRank[b.name]
+		if oka && okb {
+			return ra < rb
+		}
+		if oka != okb {
+			return oka
+		}
+	}
+	if a.score != b.score {
+		return a.score > b.score
+	}
+	aSearch := strings.Contains(strings.ToLower(a.name), "search")
+	bSearch := strings.Contains(strings.ToLower(b.name), "search")
+	if aSearch != bSearch {
+		if preferSearch {
+			return aSearch
+		}
+		return !aSearch
+	}
+	if a.speed != b.speed {
+		return a.speed > b.speed
+	}
+	if cmp := compareModelVersion(a.name, b.name); cmp != 0 {
+		return cmp > 0
+	}
+	return a.name < b.name
 }
 
 // ResolveIntelligenceTagCandidates returns ranked real models available in enabled channels for usingGroup.
@@ -252,28 +323,27 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 	metric := rule.Metric
 	creatorFilter := strings.TrimSpace(rule.Creator)
 	creatorFilterSet := parseCreatorFilter(creatorFilter)
+	disabledSet := buildStringSet(rule.DisabledModels)
 
 	enabledModels := collectEnabledModelsForGroup(usingGroup, userGroup)
 	if len(enabledModels) == 0 {
 		return nil, metric, true
 	}
 
-	type scored struct {
-		name  string
-		score float64
-		speed float64
-	}
 	cfg := intelligence_setting.GetIntelligenceSetting()
 	preferSearch := cfg.PreferSearch
+	candidates := make([]intelligenceCandidate, 0)
 	tagNames := make(map[string]bool)
 	for _, r := range intelligence_setting.ParseTagRules(cfg.Tags) {
 		tagNames[r.Tag] = true
 	}
-	candidates := make([]scored, 0)
 	seenModels := make(map[string]bool)
 	for _, item := range items {
 		if tagNames[item.ModelName] {
 			// 虚拟标签名不参与智能路由候选，避免标签自己或者别的标签互相选到
+			continue
+		}
+		if disabledSet[item.ModelName] {
 			continue
 		}
 		if _, exists := enabledModels[item.ModelName]; !exists {
@@ -287,7 +357,7 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 			continue
 		}
 		seenModels[item.ModelName] = true
-		candidates = append(candidates, scored{
+		candidates = append(candidates, intelligenceCandidate{
 			name:  item.ModelName,
 			score: sc,
 			speed: item.OutputSpeed,
@@ -295,13 +365,13 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 	}
 	// Append unmatched enabled models (matching creatorFilter if set) at the tail as fallback.
 	for modelName := range enabledModels {
-		if seenModels[modelName] || tagNames[modelName] {
+		if seenModels[modelName] || tagNames[modelName] || disabledSet[modelName] {
 			continue
 		}
 		if !matchCreatorFilter(inferCreatorFromModelName(modelName), creatorFilterSet) {
 			continue
 		}
-		candidates = append(candidates, scored{
+		candidates = append(candidates, intelligenceCandidate{
 			name:  modelName,
 			score: 0,
 			speed: 0,
@@ -310,37 +380,13 @@ func ResolveIntelligenceTagCandidates(tag, usingGroup, userGroup string) ([]stri
 
 	customRank := buildCustomOrderRank(rule.CustomOrder)
 	sort.Slice(candidates, func(i, j int) bool {
-		if customRank != nil {
-			ri, oki := customRank[candidates[i].name]
-			rj, okj := customRank[candidates[j].name]
-			if oki && okj {
-				return ri < rj
-			}
-			if oki != okj {
-				return oki
-			}
-		}
-		if candidates[i].score != candidates[j].score {
-			return candidates[i].score > candidates[j].score
-		}
-		iSearch := strings.Contains(strings.ToLower(candidates[i].name), "search")
-		jSearch := strings.Contains(strings.ToLower(candidates[j].name), "search")
-		if iSearch != jSearch {
-			if preferSearch {
-				return iSearch
-			}
-			return !iSearch
-		}
-		if candidates[i].speed != candidates[j].speed {
-			return candidates[i].speed > candidates[j].speed
-		}
-		if cmp := compareModelVersion(candidates[i].name, candidates[j].name); cmp != 0 {
-			return cmp > 0
-		}
-		return candidates[i].name < candidates[j].name
+		return compareCandidate(candidates[i], candidates[j], customRank, preferSearch)
 	})
 
 	maxN := cfg.MaxFallbackModels
+	if rule.MaxCandidates > 0 {
+		maxN = rule.MaxCandidates
+	}
 	if maxN <= 0 {
 		maxN = 3
 	}
@@ -388,6 +434,17 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 
 	enabledAll := collectEnabledModelsForGroup("", "")
 
+	// 一次性批量查询所有候选模型绑定的启用渠道，避免在循环里逐条查库
+	candidateModelNames := make([]string, 0, len(enabledAll))
+	for modelName := range enabledAll {
+		candidateModelNames = append(candidateModelNames, modelName)
+	}
+	channelsByModel, chErr := model.GetBoundChannelsByModelsMap(candidateModelNames)
+	if chErr != nil {
+		common.SysError("failed to load bound channels for intelligence candidates: " + chErr.Error())
+		channelsByModel = map[string][]model.BoundChannel{}
+	}
+
 	intelCache.mu.RLock()
 	models := make([]*model.ModelIntelligence, len(intelCache.models))
 	copy(models, intelCache.models)
@@ -421,13 +478,11 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 	}
 	tagResolutions := make([]IntelligenceTagResolution, 0, len(rules))
 	for _, r := range rules {
-		type scored struct {
-			name  string
-			score float64
-		}
 		creatorFilter := strings.TrimSpace(r.Creator)
 		creatorFilterSet := parseCreatorFilter(creatorFilter)
-		var list []scored
+		disabledSet := buildStringSet(r.DisabledModels)
+		var activeList []intelligenceCandidate
+		var disabledList []intelligenceCandidate
 		seenModels := make(map[string]bool)
 		for _, item := range models {
 			if tagNames[item.ModelName] {
@@ -444,7 +499,12 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 				continue
 			}
 			seenModels[item.ModelName] = true
-			list = append(list, scored{name: item.ModelName, score: sc})
+			entry := intelligenceCandidate{name: item.ModelName, score: sc, speed: item.OutputSpeed, disabled: disabledSet[item.ModelName]}
+			if entry.disabled {
+				disabledList = append(disabledList, entry)
+			} else {
+				activeList = append(activeList, entry)
+			}
 		}
 		for modelName := range enabledAll {
 			if seenModels[modelName] || tagNames[modelName] {
@@ -453,49 +513,55 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 			if !matchCreatorFilter(inferCreatorFromModelName(modelName), creatorFilterSet) {
 				continue
 			}
-			list = append(list, scored{name: modelName, score: 0})
+			entry := intelligenceCandidate{name: modelName, score: 0, speed: 0, disabled: disabledSet[modelName]}
+			if entry.disabled {
+				disabledList = append(disabledList, entry)
+			} else {
+				activeList = append(activeList, entry)
+			}
 		}
 		customRank := buildCustomOrderRank(r.CustomOrder)
-		sort.Slice(list, func(i, j int) bool {
-			if customRank != nil {
-				ri, oki := customRank[list[i].name]
-				rj, okj := customRank[list[j].name]
-				if oki && okj {
-					return ri < rj
-				}
-				if oki != okj {
-					return oki
-				}
-			}
-			if list[i].score != list[j].score {
-				return list[i].score > list[j].score
-			}
-			iSearch := strings.Contains(strings.ToLower(list[i].name), "search")
-			jSearch := strings.Contains(strings.ToLower(list[j].name), "search")
-			if iSearch != jSearch {
-				if preferSearch {
-					return iSearch
-				}
-				return !iSearch
-			}
-			if cmp := compareModelVersion(list[i].name, list[j].name); cmp != 0 {
-				return cmp > 0
-			}
-			return list[i].name < list[j].name
-		})
+		sortScored := func(slice []intelligenceCandidate) {
+			sort.Slice(slice, func(i, j int) bool {
+				return compareCandidate(slice[i], slice[j], customRank, preferSearch)
+			})
+		}
+		sortScored(activeList)
+		sortScored(disabledList)
+
 		maxDisplay := cfg.MaxDisplayCandidates
 		if maxDisplay <= 0 {
 			maxDisplay = 8
+		}
+		candidateItems := make([]CandidateScoreItem, 0, len(activeList)+len(disabledList))
+		for _, c := range activeList {
+			candidateItems = append(candidateItems, CandidateScoreItem{
+				ModelName: c.name,
+				Score:     c.score,
+				Disabled:  false,
+				Channels:  channelsByModel[c.name],
+			})
+		}
+		for _, c := range disabledList {
+			candidateItems = append(candidateItems, CandidateScoreItem{
+				ModelName: c.name,
+				Score:     c.score,
+				Disabled:  true,
+				Channels:  channelsByModel[c.name],
+			})
 		}
 		res := IntelligenceTagResolution{
 			Tag:             r.Tag,
 			Metric:          r.Metric,
 			Creator:         creatorFilter,
 			Candidates:      make([]string, 0),
-			TotalCandidates: len(list),
+			TotalCandidates: len(activeList),
 			CustomOrder:     r.CustomOrder,
+			DisabledModels:  r.DisabledModels,
+			MaxCandidates:   r.MaxCandidates,
+			CandidateItems:  candidateItems,
 		}
-		for i, c := range list {
+		for i, c := range activeList {
 			if i >= maxDisplay {
 				break
 			}
@@ -543,6 +609,7 @@ func GetIntelligenceStatus() *IntelligenceStatus {
 		EnabledModels: enabledModelList,
 		Models:        models,
 		Logs:          logs,
+		ModelChannels: channelsByModel,
 	}
 }
 

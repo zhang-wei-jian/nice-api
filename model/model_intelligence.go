@@ -2,6 +2,7 @@ package model
 
 import (
 	"errors"
+	"strings"
 	"time"
 
 	"gorm.io/gorm"
@@ -73,6 +74,46 @@ func UpsertModelIntelligence(item *ModelIntelligence) error {
 			"updated_time",
 		}),
 	}).Create(item).Error
+}
+
+// UpdateManualModelIntelligence applies a manual score edit. When a record for item.ModelName
+// already exists, only the scoring fields are updated and the benchmark metadata
+// (matched_source_name / matched_source_slug / creator / source) is preserved so the model
+// stays in its original leaderboard group. Otherwise a new record is created with source "manual".
+func UpdateManualModelIntelligence(item *ModelIntelligence) error {
+	if item == nil || item.ModelName == "" {
+		return errors.New("model_name is required")
+	}
+	item.UpdatedTime = time.Now().Unix()
+
+	existing, err := GetModelIntelligenceByName(item.ModelName)
+	if err != nil && !errors.Is(err, gorm.ErrRecordNotFound) {
+		return err
+	}
+	if existing == nil {
+		source := strings.TrimSpace(item.Source)
+		if source == "" {
+			source = "manual"
+		}
+		item.Source = source
+		return DB.Create(item).Error
+	}
+
+	source := strings.TrimSpace(existing.Source)
+	if source == "" {
+		source = "manual"
+	}
+	return DB.Model(&ModelIntelligence{}).
+		Where("id = ?", existing.Id).
+		Updates(map[string]any{
+			"intelligence_score": item.IntelligenceScore,
+			"coding_score":       item.CodingScore,
+			"agentic_score":      item.AgenticScore,
+			"output_speed":       item.OutputSpeed,
+			"manual_locked":      item.ManualLocked,
+			"source":             source,
+			"updated_time":       item.UpdatedTime,
+		}).Error
 }
 
 func DeleteModelIntelligenceById(id int) error {
