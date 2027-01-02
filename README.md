@@ -76,6 +76,8 @@ sql: Scan error on column index 27, name "channel_info": unexpected end of JSON 
 UPDATE channels SET channel_info = CAST(channel_info AS BLOB) WHERE typeof(channel_info) = 'text';
 ```
 
+> 本项目发布于 [LINUX DO](https://linux.do) 社区，感谢社区支持。
+
 ---
 
 <div align="center">
